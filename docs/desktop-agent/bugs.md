@@ -103,3 +103,11 @@
 - **Fix:** a screen rule in the system prompt (look, then point in the same turn; pointing/drawing never need
   permission), the same in the tool descriptions, and observe_screen's result says "point now". Re-asked: he looked
   first both times (the Mac was locked, so he said so instead of guessing).
+
+### ~~D-B20. "Draw a smiley face." failed the whole turn~~
+- **Found:** recent turns: Groq validates tool arguments itself and rejected the call because one shape wasn't in
+  the schema's enum (`/shapes/3/shape`), so the user only heard the error line.
+- **Fix:** no enum (synonyms like ellipse/rectangle/arc/dot are mapped; unknown shapes are reported, the rest drawn),
+  and the agent retries a rejected tool call once with the reason, in that request only (never saved).
+  **Tests:** `test_a_tool_call_the_provider_rejected_is_retried_once_without_saving_the_note`, the synonym part of
+  `test_draw_on_screen_marks_elements_and_writes_text`. Re-run: smiley drawn.

@@ -154,6 +154,12 @@ class PointAtTool(Tool):
         return ToolResult(ok=True, output=f"Pointing at {target.describe()} on the user's screen.")
 
 
+SHAPE_SYNONYMS = {"oval": "circle", "ellipse": "circle", "ring": "circle", "rectangle": "box", "rect": "box",
+                  "square": "box", "highlight": "box", "arc": "path", "curve": "path", "polyline": "path",
+                  "freehand": "path", "stroke": "path", "label": "text", "write": "text", "words": "text",
+                  "point": "dot", "eye": "dot", "triangle": "polygon"}
+
+
 class DrawOnScreenTool(Tool):
     """Drawings and writing on the overlay (desktop/overlay.py). Only shows, never clicks."""
     name = "draw_on_screen"
@@ -170,7 +176,8 @@ class DrawOnScreenTool(Tool):
         "type": "object",
         "properties": {
             "shapes": {"type": "array", "items": {"type": "object", "properties": {
-                "shape": {"type": "string", "enum": ["circle", "box", "arrow", "underline", "line", "path", "text"]},
+                # No enum: Groq rejects the whole call if one shape is named differently (D-B20); items() maps synonyms
+                "shape": {"type": "string", "description": "circle, box, arrow, underline, line, path, text, dot"},
                 "element": {"type": "integer", "description": "An element from the latest look to draw around/at."},
                 "points": {"type": "array", "items": {"type": "array", "items": {"type": "number"}},
                            "description": "[[x, y], ...] in screen percent."},
@@ -200,7 +207,15 @@ class DrawOnScreenTool(Tool):
             observation = self.observer.recent.get(look) if look else self.observer.latest
         out, problems = [], []
         for number, shape in enumerate(shapes[:60], 1):
-            kind = str(shape.get("shape", "")).lower()
+            if not isinstance(shape, dict):
+                problems.append(f"shape {number}: not a shape")
+                continue
+            kind = str(shape.get("shape", "")).lower().strip()
+            kind = SHAPE_SYNONYMS.get(kind, kind)
+            if kind == "dot":                    # a small filled circle
+                kind, shape = "circle", {"size": [1.2, 2], "fill": True, **shape}
+            if kind == "polygon":
+                kind, shape = "path", {**shape, "closed": True}
             common = {k: shape[k] for k in ("color", "width", "fill", "closed") if k in shape}
             frame = None
             if shape.get("element") is not None:

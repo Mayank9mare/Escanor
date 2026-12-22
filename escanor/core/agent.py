@@ -31,6 +31,14 @@ from .events import Error, Event, ModelSwitched, TextDelta, ToolFinished, ToolSt
 from .. import telemetry
 from .costs import DailyBudget
 from .failover import Failover, is_limit_error
+
+_BAD_CALL = ("tool call validation failed", "did not match schema", "failed to call a function",
+             "tool_use_failed", "invalid tool call")
+
+
+def _bad_tool_call(message: str) -> bool:
+    lowered = message.lower()
+    return any(marker in lowered for marker in _BAD_CALL)
 from .prompts import PromptBuilder
 from .router import Router, same_provider
 from .session import Session
@@ -285,8 +293,10 @@ class Agent:
                 yield Error(stop)
                 return
             attempts = 0
+            fixed_call = False
+            retry_note: dict | None = None      # only in the retried request, never saved
             while True:
-                messages = self.prompts.build(session, spoken)
+                messages = self.prompts.build(session, spoken) + ([retry_note] if retry_note else [])
                 schemas = self.tool_schemas() or None
                 model = self._traced(self.model, trace, source)
                 response: ModelResponse | None = None
@@ -310,6 +320,14 @@ class Agent:
                                                    detail={"reason": str(e)[:200]})
                             yield self._fail_over(session, target)
                             continue
+                    if not streamed and not fixed_call and _bad_tool_call(str(e)):
+                        # Groq checks tool arguments itself and rejects the whole step over one bad field (D-B20).
+                        # Sampling again usually gets it right; one retry, with the reason, before giving up.
+                        fixed_call = True
+                        telemetry.record_event(trace, "retry", "bad tool call", detail={"reason": str(e)[:300]})
+                        retry_note = {"role": "user", "content": f"(Your last tool call was rejected: {str(e)[-300:]} "
+                                                                 "Call the tool again with valid arguments.)"}
+                        continue
                     yield Error(str(e))
                     return
                 break

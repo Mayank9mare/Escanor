@@ -197,3 +197,25 @@ async def test_should_stream_events_through_instrumented_wrapper():
     events = list(model.chat_stream_tools([{"role": "user", "content": "a b c"}]))
     assert len([e for e in events if e.kind == "text"]) > 1  # word-by-word, not one blob
     assert isinstance(events[-1], StreamEvent) and events[-1].kind == "done"
+
+
+async def test_a_tool_call_the_provider_rejected_is_retried_once_without_saving_the_note(store):
+    """D-B20: Groq validates tool arguments and failed the whole turn over one bad field."""
+    class Flaky(Model):
+        name = "flaky"
+
+        def __init__(self):
+            self.calls = []
+
+        def chat(self, messages, tools=None):
+            self.calls.append(messages)
+            if len(self.calls) == 1:
+                raise RuntimeError("Tool call validation failed: parameters for tool x did not match schema")
+            return ModelResponse(text="Fixed.")
+
+    model = Flaky()
+    session = store.create()
+    events = await _collect(Agent(model, SPEC), session, "hi")
+    assert len(model.calls) == 2 and "rejected" in model.calls[1][-1]["content"]
+    assert not any(isinstance(e, Error) for e in events)
+    assert all("rejected" not in str(m.get("content")) for m in session.messages)

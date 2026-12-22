@@ -110,3 +110,11 @@ def test_draw_on_screen_marks_elements_and_writes_text(tmp_path):
     # D-B18: the model sent clear:true with its smiley -> only cleared, then said "here you go"
     assert tool.run(clear=True, shapes=[{"shape": "circle", "at": [50, 50], "size": 20}]).ok
     assert sensors.messages[-1]["type"] == "draw" and not sensors.messages[-1]["keep"]
+    # D-B20: Groq rejected a whole smiley over one shape name outside the enum; synonyms are mapped instead
+    assert "enum" not in str(tool.input_schema)
+    result = tool.run(shapes=[{"shape": "ellipse", "at": [50, 50], "size": [20, 30]}, {"shape": "dot", "at": [45, 45]},
+                              {"shape": "arc", "points": [[44, 55], [50, 58], [56, 55]]},
+                              {"shape": "triangle", "points": [[1, 1], [2, 2], [3, 1]]}, "nonsense"])
+    assert result.ok and "Drew 4 shape(s)" in result.output and "not a shape" in result.output
+    items = sensors.messages[-1]["items"]
+    assert [i["kind"] for i in items] == ["oval", "oval", "path", "path"] and items[1]["fill"] and items[3]["closed"]
