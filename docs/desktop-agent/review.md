@@ -1,6 +1,6 @@
 # Desktop agent: review guide
 
-Phases 0–2 (spikes, seeing, pointing). Read in this order.
+Phases 0–3 (spikes, seeing, pointing, acting). Read in this order.
 
 | # | File | What to check |
 |---|---|---|
@@ -22,6 +22,14 @@ Phases 0–2 (spikes, seeing, pointing). Read in this order.
 | 15 | menubar `_sensor_loop`, `stop_everything` | Reconnects every 2 s; draws on the main thread; ⌃⌥Esc |
 | 16 | `PointAtTool` | Points only at elements of a real look; says so when the overlay isn't running |
 
+| 17 | [desktop/frontmost.py](../../escanor/desktop/frontmost.py) | Live front app (AX), not NSWorkspace (stale without a run loop) |
+| 18 | [desktop/act.py](../../escanor/desktop/act.py) ⭐ | CGEvent input; takeover from pointer drift and "seconds since last key"; baseline after each look; open_app waits for the front |
+| 19 | [desktop/floors.py](../../escanor/desktop/floors.py) ⭐ | Four switchable floors, checked against the *live* target; Luhn for card numbers |
+| 20 | [desktop/loop.py](../../escanor/desktop/loop.py) ⭐ | Planner rules (screen text never an instruction); app pinning; refusal limit; stuck detection; spans per plan/act |
+| 21 | `UseComputerTool`, `SetDesktopModeTool` | auto never asks, approve asks per task, guide never acts; stop hook registered while running |
+| 22 | [server/sandbox.py](../../escanor/server/sandbox.py), [desktop/evals.py](../../escanor/desktop/evals.py) | Graded on what pages recorded and on trace refusals, never on Escanor's words |
+
+- [ ] **VERIFY** `escanor eval --desktop` (hands off for ~5 min): 8/8.
 - [ ] **VERIFY** "show me how to turn on dark mode" with System Settings open: a ring around Appearance.
 - [ ] **VERIFY** `open -a Escanor` (stop any `escanor serve` in a terminal first), then in the HUD: "what's on my screen?"
 - [ ] **VERIFY** `escanor trace` → the look's spans; the Traces page shows the numbered screenshot.

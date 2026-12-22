@@ -138,3 +138,22 @@ The default chat model (Groq gpt-oss) can't see images, and the old `look_at_scr
 chat model. `observe_screen` sends the numbered screenshot + element list to `[vision] screen_model` and returns its
 answer, with the cited elements, as text, so any chat model works. Cost: one extra model call per look.
 
+---
+
+## D10. Every action is pinned to the app Escanor looked at
+
+**Status:** Accepted (Phase 3, 2026-12-22, after D-B7)
+
+An action plan is only valid for the screen it was made from. Before each click, keystroke or scroll the front app
+(live, D-B6) must be the observation's app, and a clicked element must still be under its point; otherwise the action is
+skipped and Escanor looks again. Cost: an extra look when apps switch on their own; benefit: typing can never land in an
+app he didn't see.
+
+## D11. The planner is the screen model; the chat model delegates whole tasks
+
+**Status:** Accepted (Phase 3)
+
+`use_computer(task)` hands the whole task to a loop where the screen model (it sees the screenshot) plans 1–4 actions per
+look, by element number. The chat model (Groq, can't see) only decides *that* something should be done. Measured: the
+three sandbox tasks took 2–4 looks each.
+

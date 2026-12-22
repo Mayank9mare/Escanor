@@ -118,13 +118,13 @@ def read_front(width: float, height: float, limit: int = 150, budget_s: float = 
     window is read breadth-first, so toolbars and sidebars are reached before
     the time budget goes on a long list (Notes: 212 nodes in 2 s before)."""
     from collections import deque
-    from AppKit import NSWorkspace
     from ApplicationServices import (AXUIElementCopyAttributeValue, AXUIElementCopyMultipleAttributeValues,
                                      AXUIElementCreateApplication, AXUIElementSetAttributeValue, AXValueGetType,
                                      AXValueGetValue, kAXValueCGPointType, kAXValueCGSizeType)
+    from .frontmost import frontmost
     started = time.monotonic()
-    front = NSWorkspace.sharedWorkspace().frontmostApplication()
-    pid = int(front.processIdentifier())
+    front = frontmost()
+    pid = front.pid
     root = AXUIElementCreateApplication(pid)
     AXUIElementSetAttributeValue(root, "AXManualAccessibility", True)   # Electron apps: show your tree
 
@@ -195,7 +195,7 @@ def read_front(width: float, height: float, limit: int = 150, budget_s: float = 
                             "enabled": values.get("AXEnabled") is not False})
         if depth < 45:
             queue.extend((child, depth + 1) for child in values.get("AXChildren") or [])
-    return AppView(app=str(front.localizedName() or ""), bundle=str(front.bundleIdentifier() or ""), pid=pid,
+    return AppView(app=front.name, bundle=front.bundle, pid=pid,
                    window=window_title, elements=pick(raw, width, height, limit), nodes_read=nodes,
                    ms=(time.monotonic() - started) * 1000)
 

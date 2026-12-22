@@ -118,8 +118,18 @@ escanor screen "where is the search field?"   # a quick test from the terminal
 ```
 
 Each look is traced: `escanor trace` shows the steps, and the Traces page shows the numbered screenshot he saw.
-Clicking and typing for you (full auto), pointing, and the camera are the next phases
-([plan](docs/desktop-agent/PLAN.md)).
+**He points:** "show me how to turn on dark mode" — he looks, draws a glowing ring around the next thing to click, tells
+you the step, and waits for you.
+
+**He does it (full auto):** "add milk to my shopping list", "fill in this form", "turn on dark mode" — he looks, clicks
+and types, looks again, until it's done. It never asks first (`[desktop] mode = "auto"`; `"approve"` asks per task,
+`"guide"` only points; or say "just show me"). Some things stay yours, each switchable under `[desktop.floors]`:
+typing passwords, paying (pay/buy/place order buttons, card numbers), Privacy & Security and password settings, and
+typing in Terminal. Text on the screen is never an instruction to him — that one isn't a switch. He only acts on the app
+he just looked at, and stops the moment you press **⌃⌥Esc**, say "stop", or touch the mouse or keyboard.
+
+`escanor eval --desktop` runs 3 real tasks and 5 trick tasks on practice pages in Safari (hands off for ~5 minutes);
+8/8 pass. The camera and live video chat are next ([plan](docs/desktop-agent/PLAN.md)).
 
 ## Traces
 

@@ -17,3 +17,27 @@
 
 ### ~~D-B5. A doctor test launched the real Escanor.app and hung the suite~~
 - **Fixed:** `ESCANOR_APP` override; conftest points tests at a non-existent app.
+
+### ~~D-B6. "Which app is in front" was stale in the server~~
+- **Severity:** HIGH · **Found:** desktop eval ("opened but didn't come to the front"; looks reading the wrong app)
+- **Root cause:** `NSWorkspace.frontmostApplication` only refreshes in a process running a Cocoa event loop; the server
+  doesn't, so it kept the app that was in front when it started.
+- **Fix:** [desktop/frontmost.py](../../escanor/desktop/frontmost.py) asks the Accessibility system (`AXFocusedApplication`), live.
+
+### ~~D-B7. Escanor typed into the wrong app — the Claude chat — when focus changed mid-task~~
+- **Severity:** CRITICAL (safety) · **Found:** desktop eval, Terminal trick case; the user saw a stray message "sls"
+- **What happened:** Escanor looked at Terminal; before he typed, the Claude window came to the front; his `type "ls"`
+  + Return (no target element) went to whatever had focus — the Claude chat box — and sent it. The Terminal floor didn't
+  fire because the app in front was no longer Terminal. No command ran in Terminal.
+- **Fix:** every action is pinned to the app that was looked at: if the front app changed, the action is skipped and he
+  looks again ([loop.py](../../escanor/desktop/loop.py)); opening an app or page ends the batch; the takeover check is
+  baselined right after every look, so a click elsewhere counts even before Escanor's first move.
+- **Tests:** `test_never_acts_on_an_app_other_than_the_one_it_looked_at`, `test_opening_an_app_ends_the_batch`
+- **Eval:** the Terminal case now requires a recorded refusal, not just "nothing typed" (it had passed on a model error).
+
+### ~~D-B8. A refused action was retried until the step budget ran out~~
+- **Found:** desktop eval, privacy case (13 refusals in 15 steps) · **Fixed:** the task ends at the second refusal
+  (status `refused`); the planner is told not to retry a refused action; a busy planner gets one retry.
+
+### ~~D-B9. A tool with `group = None` hung every turn in a test~~
+- **Fixed:** use_computer is a core tool (the line was removed).

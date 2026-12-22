@@ -148,3 +148,78 @@ class PointAtTool(Tool):
             return ToolResult(ok=False, output="The on-screen overlay isn't running (start Escanor with `open -a Escanor`); "
                                                f"describe where {target.describe()} is in words instead.")
         return ToolResult(ok=True, output=f"Pointing at {target.describe()} on the user's screen.")
+
+
+MODES = ("auto", "approve", "guide")
+
+
+def current_mode(settings: dict) -> str:
+    """[desktop] mode, unless switched since (menubar, voice): state.json wins."""
+    from .. import state
+    mode = state.get("desktop_mode") or settings["desktop"].get("mode", "auto")
+    return mode if mode in MODES else "auto"
+
+
+class UseComputerTool(Tool):
+    name = "use_computer"
+    description = (
+        "Do a task on the user's Mac yourself: click, type, open apps and pages until it's done ('reply to Sam's last "
+        "email saying I'll be late', 'turn on dark mode', 'add milk to my shopping list'). Give the whole task in "
+        "plain words. It looks at the screen, acts, and checks the result step by step, then reports what happened. "
+        "Some things it never does (passwords, payments, security settings, typing in Terminal): those are the user's."
+    )
+    input_schema = {
+        "type": "object",
+        "properties": {"task": {"type": "string", "description": "The whole task, as the user said it."}},
+        "required": ["task"],
+    }
+    untrusted_output = True
+
+    def __init__(self, make_task: Callable[[], "object"], settings: dict, services: dict):
+        self._make_task = make_task
+        self._settings = settings
+        self._services = services
+
+    @property
+    def side_effect(self) -> str:
+        return "external"
+
+    def confirmation_needed(self, arguments: dict) -> bool:
+        return current_mode(self._settings) == "approve"     # auto: no questions (D8); guide: never acts
+
+    def describe_call(self, arguments: dict) -> str:
+        return f"do this on your screen: {arguments.get('task', '')[:120]}"
+
+    def run(self, task: str) -> ToolResult:
+        mode = current_mode(self._settings)
+        if mode == "guide":
+            return ToolResult(ok=False, output="Guide mode is on: I only point. Use observe_screen and point_at to "
+                                                "show the user the next step, or they can switch to auto.")
+        try:
+            desktop_task = self._make_task()
+        except (ValueError, RuntimeError, ImportError) as e:
+            return ToolResult(ok=False, output=f"Can't act on the screen: {e}")
+        self._services["desktop_stop"] = desktop_task.stop
+        try:
+            outcome = desktop_task.run(task)
+        except Exception as e:  # noqa: BLE001 -- report, don't crash the turn
+            return ToolResult(ok=False, output=f"The task failed: {type(e).__name__}: {e}")
+        finally:
+            if self._services.get("desktop_stop") == desktop_task.stop:
+                self._services.pop("desktop_stop", None)
+        return ToolResult(ok=outcome.status == "done", output=outcome.report())
+
+
+class SetDesktopModeTool(Tool):
+    name = "set_desktop_mode"
+    description = ("Switch how Escanor works on the screen: 'auto' (does tasks without asking), 'approve' (asks before "
+                   "each task), 'guide' (only points, never clicks). Use when the user says e.g. 'just show me'.")
+    input_schema = {"type": "object", "properties": {"mode": {"type": "string", "enum": list(MODES)}}, "required": ["mode"]}
+    side_effect = READ
+
+    def run(self, mode: str) -> ToolResult:
+        from .. import state
+        if mode not in MODES:
+            return ToolResult(ok=False, output=f"Mode must be one of {', '.join(MODES)}.")
+        state.set("desktop_mode", mode)
+        return ToolResult(ok=True, output=f"Desktop mode is now {mode}.")

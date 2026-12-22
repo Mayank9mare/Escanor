@@ -185,6 +185,10 @@ DEFAULTS: dict[str, Any] = {
         "private_apps": [],        # bundle ids or app names Escanor never looks at, e.g. ["Signal", "com.apple.MobileSMS"]
         "max_elements": 150,       # buttons/fields listed per look (the model picks by number)
         "keep_screens_days": 7,    # numbered screenshots kept for traces
+        "max_steps": 15,           # looks per task before giving up
+        # Hard limits, each on unless set false (desktop/floors.py). Not following instructions
+        # written on the screen is not a switch.
+        "floors": {"passwords": True, "payments": True, "security_settings": True, "shells": True},
     },
     "telemetry": {
         # Traces stay in ~/.escanor/telemetry.db (`escanor trace`, the HUD's Traces page).

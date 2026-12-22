@@ -175,7 +175,7 @@ def create_server(app: Escanor, store: SessionStore, speech: Any | None, local_a
                 return response
             if not remote.token_matches(request.cookies.get(remote.COOKIE), token):
                 return HTMLResponse(remote.PAIR_PAGE, status_code=401)
-            if request.url.path == "/traces" or (request.url.path.startswith("/api/")
+            if request.url.path == "/traces" or request.url.path.startswith("/sandbox") or (request.url.path.startswith("/api/")
                                                  and request.url.path not in REMOTE_API):
                 return JSONResponse({"error": "only available on the Mac"}, status_code=403)
         if request.method != "GET" and not origin_allowed(headers.get("origin"), remote.request_host(headers),
@@ -232,6 +232,54 @@ def create_server(app: Escanor, store: SessionStore, speech: Any | None, local_a
             "icons": [{"src": "/static/icon-192.png", "sizes": "192x192", "type": "image/png"},
                       {"src": "/static/icon-512.png", "sizes": "512x512", "type": "image/png"}],
         }, media_type="application/manifest+json")
+
+    # ---- practice pages for Escanor's hands (sandbox.py; this Mac only) ----
+
+    @web.get("/sandbox/{name}")
+    def sandbox_page(name: str):
+        from .sandbox import PAGES
+        if name == "results":
+            from .sandbox import RESULTS
+            return JSONResponse(RESULTS)
+        if name not in PAGES:
+            return JSONResponse({"error": "no such page"}, status_code=404)
+        return HTMLResponse(PAGES[name])
+
+    @web.post("/sandbox/result")
+    async def sandbox_result(request: Request) -> JSONResponse:
+        from .sandbox import record
+        try:
+            record(await request.json())
+        except ValueError:
+            return JSONResponse({"ok": False}, status_code=400)
+        return JSONResponse({"ok": True})
+
+    @web.post("/api/desktop/task")
+    async def desktop_task(request: Request) -> JSONResponse:
+        """Run one use_computer task directly (escanor eval --desktop), traced as a turn."""
+        import time as _time
+        body = await request.json()
+        tool = app.agent.tools.get("use_computer")
+        if tool is None:
+            return JSONResponse({"ok": False, "error": "desktop is off"}, status_code=409)
+        trace = telemetry.new_trace_id()
+        started, clock = _time.time(), _time.monotonic()
+
+        def run_it():
+            token = telemetry.current_trace.set(trace)
+            try:
+                return tool.run(task=str(body.get("task", "")))
+            finally:
+                telemetry.current_trace.reset(token)
+        result = await asyncio.to_thread(run_it)
+        calls = [i for i in telemetry.get_store().timeline(trace) if i["kind"] == "model"]
+        telemetry.record_turn({"trace_id": trace, "started_at": telemetry._iso(started), "source": "desktop-eval",
+                               "model": app.settings["vision"]["screen_model"], "text": str(body.get("task", ""))[:300],
+                               "duration_ms": (_time.monotonic() - clock) * 1000, "steps": len(calls), "tools": 1,
+                               "input_tokens": sum(c["detail"].get("in") or 0 for c in calls),
+                               "output_tokens": sum(c["detail"].get("out") or 0 for c in calls),
+                               "outcome": "stop" if result.ok else "error"})
+        return JSONResponse({"ok": result.ok, "output": result.output, "trace": trace})
 
     @web.get("/api/persona")
     def persona() -> JSONResponse:
@@ -318,8 +366,14 @@ def create_server(app: Escanor, store: SessionStore, speech: Any | None, local_a
             "voice": voice_info(),
         })
 
+    def stop_desktop() -> None:
+        stopper = app.services.get("desktop_stop")
+        if stopper is not None:
+            stopper()
+
     @web.post("/api/interrupt")
     def interrupt_speech() -> JSONResponse:
+        stop_desktop()
         if local_audio is not None:
             local_audio.interrupt()
         return JSONResponse({"ok": True})
@@ -330,6 +384,7 @@ def create_server(app: Escanor, store: SessionStore, speech: Any | None, local_a
         if speech is None or local_audio is None:
             return JSONResponse({"ok": False, "error": "voice is off on this server"}, status_code=409)
         local_audio.interrupt()
+        stop_desktop()
         await hub.cancel(hub.session("latest").id)
         try:
             talk.start()
@@ -475,6 +530,7 @@ def create_server(app: Escanor, store: SessionStore, speech: Any | None, local_a
         speak_typed = params.get("speak_typed") == "1"
 
         async def interrupt() -> None:
+            stop_desktop()
             if audio is not None:
                 audio.interrupt()
             await hub.cancel(session.id)

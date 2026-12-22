@@ -54,12 +54,10 @@ def pause_reason(state: ScreenState, private_apps: list[str] | None = None) -> s
 def read_state() -> ScreenState:
     """The live state of this Mac (needs pyobjc)."""
     import Quartz
-    from AppKit import NSWorkspace
+    from .frontmost import frontmost
     state = ScreenState()
-    front = NSWorkspace.sharedWorkspace().frontmostApplication()
-    if front is not None:
-        state.front_bundle = str(front.bundleIdentifier() or "")
-        state.front_name = str(front.localizedName() or "")
+    front = frontmost()
+    state.front_bundle, state.front_name = front.bundle, front.name
     session = Quartz.CGSessionCopyCurrentDictionary() or {}
     state.locked = bool(session.get("CGSSessionScreenIsLocked", False))
     try:

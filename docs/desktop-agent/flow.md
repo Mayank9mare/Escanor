@@ -1,7 +1,7 @@
 # Desktop agent: flow
 
 Where it starts, what calls what, how it ends. Built: Phase 1 (seeing). Planned: the rest ([PLAN.md](PLAN.md)).
-Last synced: Phase 2, 2026-12-22.
+Last synced: Phase 3, 2026-12-22.
 
 ## Entrypoints
 
@@ -11,7 +11,8 @@ Last synced: Phase 2, 2026-12-22.
 | A1b | `escanor screen "question"` | relaunches inside Escanor.app (`--here`) → same tool, traced as source `screen-cli` | **built** |
 | A2 | "show me how to …" | observe_screen → `point_at` ([desktop/tools.py](../../escanor/desktop/tools.py)) → SensorHub ([server/sensors.py](../../escanor/server/sensors.py)) → `/ws/sensors` → menubar → [Overlay](../../escanor/desktop/overlay.py); next step on the user's "done" | **built** |
 | A2b | ⌃⌥Esc | menubar → `{"type":"stop"}` → server: stop desktop task, interrupt speech, cancel the turn, clear the overlay | **built** |
-| A3 | "do … for me" | task loop: observe → propose → floors → act → verify | planned (Phase 3) |
+| A3 | "do … for me" | `use_computer` → [DesktopTask.run](../../escanor/desktop/loop.py): look → screen-model plan (JSON, ≤4 actions) → per action: front app still the looked-at app? element still there? → [floors](../../escanor/desktop/floors.py) (live target) → overlay ring → [Executor](../../escanor/desktop/act.py) → next look | **built** |
+| A3b | `escanor eval --desktop` | [desktop/evals.py](../../escanor/desktop/evals.py) → Safari + `/sandbox/<page>` → `POST /api/desktop/task` → graded on `/sandbox/results` + the trace | **built** |
 | A4–A6 | camera: look, presence, gestures | menubar camera → `/ws/sensors` | planned (Phase 4) |
 | A7 | "let's video chat" | Gemini Live, transcript → Piper | planned (Phase 5) |
 
@@ -37,3 +38,9 @@ Answer · paused by a privacy floor · screen model unavailable · capture/AX fa
 
 Escanor.app (launcher, holds the permissions) → `python -m escanor menubar` → `python -m escanor serve`. A server started
 from a terminal has the terminal's permissions, not Escanor's.
+
+## Task exits (A3)
+
+done · blocked (needs the user: a password, a payment, a choice) · refused (second floor refusal) · stopped (⌃⌥Esc,
+"stop", any interrupt, or the user's own mouse/keys) · stuck (screen unchanged twice) · budget (15 looks) · paused
+(privacy floor) · error.

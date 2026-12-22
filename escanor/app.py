@@ -230,6 +230,19 @@ def install_assistant(escanor: Escanor) -> None:
         escanor.agent.tools.add(ObserveScreenTool(
             observer, lambda: vision.build(escanor.settings, "screen_model", build_model)))
         escanor.agent.tools.add(PointAtTool(observer, sensors))
+        from .desktop.tools import SetDesktopModeTool, UseComputerTool
+
+        def make_desktop_task():
+            from .desktop.act import Executor
+            from .desktop.floors import Floors, live_target
+            from .desktop.frontmost import frontmost
+            from .desktop.loop import DesktopTask
+            planner, _ = vision.build(escanor.settings, "screen_model", build_model)
+            return DesktopTask(observer, Executor(), Floors(escanor.settings["desktop"].get("floors")), planner,
+                               live_target, sensors, max_steps=int(escanor.settings["desktop"].get("max_steps", 15)),
+                               front_bundle=lambda: frontmost().bundle)
+        escanor.agent.tools.add(UseComputerTool(make_desktop_task, escanor.settings, escanor.services))
+        escanor.agent.tools.add(SetDesktopModeTool())
     escanor.services.update(apple=apple, timers=timers, briefing=briefing)
     if escanor.settings["proactive"]["enabled"]:
         install_proactive(escanor, apple, timers)
