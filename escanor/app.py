@@ -242,7 +242,10 @@ def install_assistant(escanor: Escanor) -> None:
             observer, lambda: vision.build(escanor.settings, "screen_model", build_model)))
         escanor.agent.tools.add(PointAtTool(observer, sensors))
         from .desktop.tools import DrawOnScreenTool
-        escanor.agent.tools.add(DrawOnScreenTool(observer, sensors))
+        from .desktop.artist import Artist
+        artist = Artist([lambda: build_model(escanor.settings["vision"].get("draw_model", "gemini"), escanor.settings),
+                         lambda: build_model(escanor.settings["models"]["default"], escanor.settings)])
+        escanor.agent.tools.add(DrawOnScreenTool(observer, sensors, artist))
         escanor.agent.prompts.add_section(lambda: SCREEN_GUIDANCE)
         from .desktop.tools import SetDesktopModeTool, UseComputerTool
 

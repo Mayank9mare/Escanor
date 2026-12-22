@@ -132,9 +132,10 @@ he just looked at, and stops the moment you press **⌃⌥Esc**, say "stop", or 
 8/8 pass.
 
 **He draws and writes on your screen.** "Circle the export button", "write 'stand-up at 10' in big letters",
-"draw a smiley", "underline the error": `draw_on_screen` strokes paths, circles, boxes, arrows and text onto the
-overlay (around things he's seen, or anywhere by screen position), then it fades after 30 s (up to 10 minutes, or
-"clear the screen"). Like pointing, it only shows, so it never asks permission. "Where is…" and "how do I… in <app>"
+"draw a wavy line", "underline the error": `draw_on_screen` strokes paths (smooth curves), circles, boxes, arrows and
+text onto the overlay, around things he's seen or anywhere on screen. For pictures ("draw a cat in the top right"),
+an illustrator call (`[vision] draw_model`, Gemini; the chat model if it's busy) paints an SVG that macOS renders.
+Drawings fade after 20 s (up to 10 minutes if you ask; "clear the screen" or ⌃⌥Esc removes them). Like pointing, it only shows, so it never asks permission. "Where is…" and "how do I… in <app>"
 questions make him look and point straight away rather than answer from memory.
 
 **He narrates as he works.** Each step he says a few words ("Opening Safari.", "Adding milk to the list."),

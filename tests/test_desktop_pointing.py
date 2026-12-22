@@ -137,3 +137,85 @@ def test_pictures_on_the_square_canvas_keep_their_shape_and_curves_are_smooth():
     assert (max(xs) + min(xs)) / 2 == pytest.approx(864)               # centred
     assert eye["fill"] == "solid"
     assert len(mouth["points"]) > 20                                    # a curve, not 4 straight lines
+
+
+def test_svg_pictures_are_cleaned_placed_on_a_square_and_drawn_first():
+    """Free-form shapes made a 2-shape 'apple'; pictures are now an SVG the model writes, rendered by macOS."""
+    from escanor.desktop.overlay import shapes
+    from escanor.desktop.tools import DrawOnScreenTool, clean_svg
+    nasty = ('```svg\n<svg viewBox="0 0 100 100"><script>alert(1)</script><image href="http://x/y.png"/>'
+             '<circle cx="50" cy="50" r="40" fill="url(#g)" onclick="x()" style="fill:url(http://evil/a)"/>'
+             '<a href="https://x"><rect/></a><use xlink:href="http://x#y"/></svg>\n```')
+    svg, problem = clean_svg(nasty)
+    assert not problem and svg.startswith('<svg xmlns="http://www.w3.org/2000/svg"') and svg.endswith("</svg>")
+    for gone in ("script", "<image", "http://x", "http://evil", "https://x", "onclick", "<a ", "</a>", "<use"):
+        assert gone not in svg
+    assert "<rect/>" in svg                                              # a link's content stays, unwrapped
+    assert 'fill="url(#g)"' in svg                                       # local gradients still work
+    assert clean_svg("a red apple")[1] == "not an <svg>...</svg> drawing"
+
+    sensors = Sent()
+    tool = DrawOnScreenTool(None, sensors)
+    result = tool.run(svg='<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="40" fill="red"/></svg>',
+                      canvas={"at": [25, 50], "size": 40}, shapes=[{"shape": "text", "text": "Apple", "at": [50, 95]}])
+    assert result.ok and "Drew 2 shape(s)" in result.output
+    items = sensors.messages[-1]["items"]
+    assert items[0]["kind"] == "svg" and items[0]["canvas"] == [25.0, 50.0, 40.0]
+    picture = shapes(items, (1728, 1117))[0]
+    x, y, w, h = picture["frame"]
+    assert w == pytest.approx(h) == pytest.approx(0.4 * 1117) and x + w / 2 == pytest.approx(0.25 * 1728)
+    assert not tool.run(svg="just words").ok                              # nothing else to draw: says why
+
+
+def test_pictures_come_from_the_illustrator_and_fall_back_when_it_is_busy():
+    from escanor.desktop.artist import Artist
+    from escanor.desktop.tools import DrawOnScreenTool
+    from escanor.models.base import Model, ModelResponse
+
+    class Busy(Model):
+        name = "busy"
+
+        def chat(self, messages, tools=None):
+            raise RuntimeError("Error code: 503 - model overloaded")
+
+    class Painter(Model):
+        name = "painter"
+
+        def __init__(self):
+            self.asked = []
+
+        def chat(self, messages, tools=None):
+            self.asked.append(messages)
+            return ModelResponse(text='Here:\n<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="40" fill="red"/></svg>')
+
+    painter = Painter()
+    artist = Artist([lambda: (Busy(), "gemini:x"), lambda: (_ for _ in ()).throw(RuntimeError("no key")),
+                     lambda: (painter, "groq:y")])
+    sensors = Sent()
+    result = DrawOnScreenTool(None, sensors, artist).run(picture="a red apple", canvas={"at": [70, 40], "size": 30})
+    assert result.ok and "drawn by groq:y" in result.output
+    assert "Draw a red apple." in painter.asked[0][-1]["content"] and "TRANSPARENT" in painter.asked[0][0]["content"]
+    assert sensors.messages[0] == {"type": "status", "text": "Drawing a red apple…"}       # shown while he draws
+    item = sensors.messages[-1]["items"][0]
+    assert item["kind"] == "svg" and item["canvas"] == [70.0, 40.0, 30.0] and "<circle" in item["svg"]
+    from escanor.desktop.overlay import to_global
+    assert to_global((0, 0), "canvas", (1728, 1117), [80, 10, 30])[1] == 0.0       # top-right corner stays on screen
+    # no illustrator works: says so, and the model can fall back to shapes
+    nobody = DrawOnScreenTool(None, Sent(), Artist([lambda: (Busy(), "gemini:x")])).run(picture="a cat")
+    assert not nobody.ok and "draw it with shapes instead" in nobody.output
+
+
+
+def test_free_form_shapes_are_forgiving_about_what_the_model_leaves_out():
+    """Live: the model sent a wave without "shape", then an arrow with only "at" -- both were dropped."""
+    from escanor.desktop.tools import DrawOnScreenTool
+    sensors = Sent()
+    result = DrawOnScreenTool(None, sensors).run(shapes=[
+        {"points": [[10, 50], [30, 40], [50, 60], [70, 40], [90, 50]], "color": "white"},   # no name: a path
+        {"shape": "arrow", "at": [10, 10]},                                                  # point at the top left
+        {"text": "Hi"}])
+    assert result.ok and "Drew 3 shape(s)" in result.output and "Problems" not in result.output
+    path, arrow, text = sensors.messages[-1]["items"]
+    assert path["kind"] == "path" and path["smooth"] and text["kind"] == "text"
+    (sx, sy), tip = arrow["points"]
+    assert tip == [10.0, 10.0] and sx > 10 and sy > 10                  # comes in from the centre's side

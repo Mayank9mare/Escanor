@@ -41,8 +41,10 @@ def to_global(point, space: str, main_size, canvas=None) -> tuple[float, float]:
         return (x / 100 * main_size[0], y / 100 * main_size[1])
     if space == "canvas":
         cx, cy, size = canvas or (50, 50, 50)
-        side = size / 100 * main_size[1]
+        side = min(size / 100 * main_size[1], main_size[0], main_size[1])
         left, top = cx / 100 * main_size[0] - side / 2, cy / 100 * main_size[1] - side / 2
+        left = max(0.0, min(left, main_size[0] - side))       # "top right corner" mustn't hang off the screen
+        top = max(0.0, min(top, main_size[1] - side))
         return (left + x / 100 * side, top + y / 100 * side)
     return (x, y)
 
@@ -79,6 +81,10 @@ def shapes(items: list[dict], main_size) -> list[dict]:
         color = COLORS.get(str(item.get("color", "sun")).lower(), SUN)
         width = max(1.0, min(float(item.get("width", 4)), 20.0))
         kind = item.get("kind")
+        if kind == "svg":
+            (x0, y0), (x1, y1) = to_global((0, 0), "canvas", main_size, canvas), to_global((100, 100), "canvas", main_size, canvas)
+            out.append({"kind": "svg", "svg": str(item.get("svg", "")), "frame": (x0, y0, x1 - x0, y1 - y0)})
+            continue
         if kind == "text":
             out.append({"kind": "text", "at": to_global(item["at"], space, main_size, canvas), "text": str(item["text"])[:200],
                         "size": TEXT_SIZES.get(item.get("size", "medium"), 28), "color": color})
@@ -159,7 +165,14 @@ class Overlay:
                 return True
 
             def drawRect_(self, rect):
-                overlay._draw(self)
+                # A Python error while drawing becomes an Objective-C exception that kills the whole menubar
+                # (an SVG picture did, D-B23): log it and drop the drawings instead.
+                try:
+                    overlay._draw(self)
+                except Exception:  # noqa: BLE001
+                    import traceback
+                    traceback.print_exc()
+                    overlay.marks = [m for m in overlay.marks if m.kind != "drawing"]
 
         self._view_class = OverlayView
         self.windows = []
@@ -287,6 +300,18 @@ class Overlay:
             shown = revealed(index, age)
             if shown <= 0:
                 continue
+            if item["kind"] == "svg":
+                image = item.get("image")
+                if image is None:
+                    from AppKit import NSData, NSImage
+                    data = item["svg"].encode()
+                    image = item["image"] = NSImage.alloc().initWithData_(NSData.dataWithBytes_length_(data, len(data))) or False
+                if image:
+                    x, y = local(item["frame"][:2])
+                    NSShadow.alloc().init().set()
+                    image.drawInRect_fromRect_operation_fraction_respectFlipped_hints_(
+                        ((x, y), item["frame"][2:]), ((0, 0), (0, 0)), 2, alpha * shown, True, None)   # 2 = sourceOver
+                continue
             color = NSColor.colorWithRed_green_blue_alpha_(*item["color"], alpha)
             glow = NSShadow.alloc().init()
             glow.setShadowBlurRadius_(8)
@@ -296,7 +321,6 @@ class Overlay:
                                                                           (0.85 if dark else 0.55) * alpha))
             glow.set()
             if item["kind"] == "text":
-                x, y = local(item["at"])
                 attributes = {NSFontAttributeName: NSFont.boldSystemFontOfSize_(item["size"]),
                               NSForegroundColorAttributeName: NSColor.colorWithRed_green_blue_alpha_(*item["color"], alpha * shown),
                               NSStrokeColorAttributeName: NSColor.colorWithRed_green_blue_alpha_(0, 0, 0, 0.7 * alpha * shown),

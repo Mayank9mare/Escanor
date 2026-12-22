@@ -176,6 +176,9 @@ DEFAULTS: dict[str, Any] = {
         "screen_model": "gemini",
         "camera_model": "gemini",
         "live_model": "gemini:gemini-3.1-flash-live-preview",
+        # Draws pictures for draw_on_screen as SVG (desktop/artist.py); text-only models work too. If it's busy,
+        # the chat model draws instead. Measured: Gemini's are detailed (~5-9 s), gpt-oss on Groq simpler (~2 s).
+        "draw_model": "gemini",
     },
     "desktop": {
         # Escanor's eyes and hands on this Mac (desktop/). Needs Escanor.app's permissions:

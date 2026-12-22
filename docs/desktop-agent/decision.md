@@ -209,3 +209,18 @@ trace. Rejected: fixed phrases from the action type ("Clicking element 12") — 
 Snapshots taken as you let go of the talk key are deleted by the next one unless Escanor looked at it (then it becomes
 an ordinary photo, shown on its trace). Nothing in that folder is sent anywhere unless a look_at_camera call uses it.
 
+---
+
+## D17. Pictures come from an illustrator call; free-form shapes stay
+
+**Status:** Accepted (2026-12-23, the user: "free form drawings are not good enough" / "free form drawing should be there")
+
+The chat model placing coordinates mid-conversation drew a 2-shape apple. Asked on its own, with an illustrator's brief,
+a model writes a polished SVG, which macOS renders natively (NSImage, no new dependency). Measured on apple/cat/house:
+Gemini 3.5 Flash-Lite's were shaded, detailed icons (5-12 s); gpt-oss on Groq's simpler (about 2 s). So
+`picture: "a red apple"` -> [desktop/artist.py](../../escanor/desktop/artist.py) with `[vision] draw_model` (Gemini),
+falling back to the chat model when it's busy; "Drawing a red apple…" shows meanwhile. The SVG is cleaned first
+(no scripts, images, links or external url()). Free-form `shapes` (lines, curves, arrows, circles, text) stay for
+sketches, diagrams and marking things on screen. Rejected: emoji only (limited subjects); asking the chat model for
+SVG inline (worse: simpler drawings, and it competes with the conversation).
+

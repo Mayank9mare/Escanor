@@ -154,6 +154,29 @@ class PointAtTool(Tool):
         return ToolResult(ok=True, output=f"Pointing at {target.describe()} on the user's screen.")
 
 
+def clean_svg(svg: str) -> tuple[str, str]:
+    """A model-written SVG made safe to render: nothing that loads from elsewhere or runs. Returns (svg, problem)."""
+    text = str(svg).strip()
+    if text.startswith("```"):
+        text = re.sub(r"^```[a-z]*\s*|\s*```$", "", text)
+    start = text.find("<svg")
+    end = text.rfind("</svg>")
+    if start < 0 or end < 0:
+        return "", "not an <svg>...</svg> drawing"
+    text = text[start:end + 6]
+    if len(text) > 60000:
+        return "", "too large (over 60 KB)"
+    text = re.sub(r"<(script|foreignObject|iframe|image|use)\b[^>]*/>", "", text, flags=re.I)          # self-closing
+    text = re.sub(r"<(script|foreignObject|iframe|image|use)\b.*?</\1\s*>", "", text, flags=re.S | re.I)  # with a body
+    text = re.sub(r"</?a\b[^>]*>", "", text, flags=re.I)                                            # links: unwrap
+    text = re.sub(r"\s(on\w+|href|xlink:href)\s*=\s*(\"[^\"]*\"|'[^']*')", "", text, flags=re.I)
+    text = re.sub(r"url\(\s*['\"]?(?!#)[^)]*\)", "none", text, flags=re.I)     # only local #gradient refs
+    text = re.sub(r"@import[^;]*;?", "", text, flags=re.I)
+    if "xmlns=" not in text[:200]:
+        text = text.replace("<svg", '<svg xmlns="http://www.w3.org/2000/svg"', 1)
+    return text, ""
+
+
 SHAPE_SYNONYMS = {"oval": "circle", "ellipse": "circle", "ring": "circle", "rectangle": "box", "rect": "box",
                   "square": "box", "highlight": "box", "arc": "path", "curve": "path", "polyline": "path",
                   "freehand": "path", "stroke": "path", "label": "text", "write": "text", "words": "text",
@@ -166,14 +189,15 @@ class DrawOnScreenTool(Tool):
     description = (
         "Draw or write on the user's screen (an overlay: it never clicks or changes anything, so never ask permission). "
         "Use it when they ask you to draw, sketch, write, circle, underline, highlight or annotate something. "
-        "Marking something on screen: observe_screen first, then use element numbers (circle/box/underline/arrow/text). "
-        "Writing: text with at [x, y] in screen percent (x 0-100 left to right, y 0-100 top to bottom). "
-        "Pictures ('draw a cat'): set canvas, a SQUARE sheet, e.g. {\"at\": [50, 50], \"size\": 50} = centred, half the "
-        "screen height; then every at/points/size is 0-100 inside that square, so circles stay round. Use 5-30 shapes, "
-        "paths of 4-12 points (drawn as smooth curves; closed for outlines), and bright colors -- the screen is often "
-        "dark, so never black. Example smiley: canvas {at [50,50], size 50}; circle at [50,50] size [90,90] yellow; "
-        "dot at [35,38] size 9 yellow (fill); dot at [65,38] size 9 yellow (fill); path [[28,62],[38,74],[50,78],[62,74],[72,62]] "
-        "yellow width 6. Leave seconds out (20 s) unless they ask it to stay."
+        "PICTURES ('draw an apple', 'a cat on a sofa'): put a short description in `picture` and an illustrator draws "
+        "it (a few seconds); add `canvas` {at: [x, y] screen percent, size: percent of screen height} to place it "
+        "(default centred, half the screen height). "
+        "FREE-FORM drawing (lines, scribbles, simple sketches, diagrams, arrows): `shapes` -- line/path points, circle, "
+        "box, arrow, text; with a canvas, coordinates are 0-100 inside that square (circles stay round), else screen "
+        "percent (x 0-100 left to right, y 0-100 top to bottom). Paths of 3+ points are drawn as smooth curves. "
+        "MARKING things on screen: observe_screen first, then shapes with element numbers (circle/box/underline/arrow/text). "
+        "WRITING: a text shape (size small/medium/large/huge). Bright colours: the screen is often dark. "
+        "Leave seconds out (20 s) unless they ask it to stay."
     )
     input_schema = {
         "type": "object",
@@ -192,7 +216,9 @@ class DrawOnScreenTool(Tool):
                 "closed": {"type": "boolean"}, "fill": {"type": "boolean"},
             }, "required": ["shape"]}},
             "seconds": {"type": "number", "description": "How long it stays: default 20; longer only if asked (max 600)."},
-            "canvas": {"type": "object", "description": "For pictures: a square sheet {at: [x, y] screen percent, "
+            "picture": {"type": "string", "description": "What to draw as an illustration, e.g. 'a red apple'."},
+            "svg": {"type": "string", "description": "Your own complete SVG (viewBox 0 0 100 100), if you'd rather draw it."},
+            "canvas": {"type": "object", "description": "Where a picture goes: a square {at: [x, y] screen percent, "
                                                          "size: percent of screen height}; shapes then use 0-100 inside it."},
             "keep": {"type": "boolean", "description": "Add to the current drawing instead of replacing it."},
             "clear": {"type": "boolean", "description": "Remove all drawings (with no shapes). A new drawing already "
@@ -202,8 +228,8 @@ class DrawOnScreenTool(Tool):
     }
     side_effect = READ
 
-    def __init__(self, observer: Observer | None, sensors):
-        self.observer, self.sensors = observer, sensors
+    def __init__(self, observer: Observer | None, sensors, artist=None):
+        self.observer, self.sensors, self.artist = observer, sensors, artist
 
     def items(self, shapes: list[dict], look: str = "", canvas: dict | None = None) -> tuple[list[dict], list[str]]:
         """The model's shapes -> overlay items; problems are reported, not raised."""
@@ -224,7 +250,10 @@ class DrawOnScreenTool(Tool):
             if not isinstance(shape, dict):
                 problems.append(f"shape {number}: not a shape")
                 continue
-            kind = str(shape.get("shape", "")).lower().strip()
+            kind = str(shape.get("shape") or shape.get("type") or shape.get("kind") or "").lower().strip()
+            if not kind:                         # the model left the name out: guess from what it gave
+                kind = ("text" if shape.get("text") else "path" if shape.get("points") else
+                        "circle" if shape.get("at") or shape.get("element") is not None else "")
             kind = SHAPE_SYNONYMS.get(kind, kind)
             if kind == "dot":                    # a small filled circle
                 kind, shape = "circle", {"size": [1.2, 2], **shape, "fill": "solid"}
@@ -264,9 +293,15 @@ class DrawOnScreenTool(Tool):
                         x, y, w, h = frame
                         tip = [x - 6, y + h / 2]
                         out.append({"kind": "arrow", "points": [[tip[0] - 140, tip[1] - 90], tip], "space": "global", **common})
-                    else:
+                    elif shape.get("points"):
                         points = shape["points"]
                         out.append({"kind": "arrow", "points": [list(points[0]), list(points[-1])], "space": free, **common, **extra})
+                    else:                        # "an arrow pointing at the top left": aim at `at` from the centre's side
+                        tx, ty = float(shape["at"][0]), float(shape["at"][1])
+                        dx, dy = 50 - tx, 50 - ty
+                        length = max((dx * dx + dy * dy) ** 0.5, 1e-6)
+                        start = [tx + dx / length * 15, ty + dy / length * 15]
+                        out.append({"kind": "arrow", "points": [start, [tx, ty]], "space": free, **common, **extra})
                 elif kind in ("line", "path"):
                     points = [list(p)[:2] for p in shape["points"]][:400]
                     out.append({"kind": "path", "points": points, "space": free, "smooth": len(points) >= 3, **common, **extra})
@@ -290,7 +325,7 @@ class DrawOnScreenTool(Tool):
         return out, problems
 
     def run(self, shapes: list | None = None, seconds: float = 20, keep: bool = False, clear: bool = False,
-            look: str = "", canvas: dict | None = None) -> ToolResult:
+            look: str = "", canvas: dict | None = None, svg: str = "", picture: str = "") -> ToolResult:
         trace = telemetry.current_trace.get()
         if clear and shapes:
             keep = False         # "clear and draw": a new drawing already replaces the old one
@@ -299,8 +334,34 @@ class DrawOnScreenTool(Tool):
             telemetry.record_event(trace, "overlay", "clear drawing")
             return ToolResult(ok=bool(ok), output="Cleared the screen." if ok else "The overlay isn't running.")
         items, problems = self.items(list(shapes or []), look, canvas)
+        drawn_by = ""
+        if picture and not svg:
+            if self.artist is None:
+                problems.append("picture: no illustrator set up; draw it with shapes instead")
+            else:
+                if self.sensors is not None:     # the illustrator takes a few seconds: show that he's on it
+                    self.sensors.send_threadsafe({"type": "status", "text": f"Drawing {str(picture)[:40]}…"})
+                try:
+                    svg, drawn_by = self.artist.draw(str(picture)[:300])
+                except RuntimeError as e:
+                    problems.append(f"picture: {e}; draw it with shapes instead")
+                finally:
+                    if self.sensors is not None:
+                        self.sensors.send_threadsafe({"type": "status", "text": ""})
+        if svg:
+            picture, why = clean_svg(svg)
+            if picture:
+                place = canvas if isinstance(canvas, dict) and canvas.get("at") else {"at": [50, 50], "size": 50}
+                try:
+                    where = [float(place["at"][0]), float(place["at"][1]), max(5.0, min(float(place.get("size", 50)), 100.0))]
+                except (TypeError, ValueError, IndexError, KeyError):
+                    where = [50.0, 50.0, 50.0]
+                items.insert(0, {"kind": "svg", "svg": picture, "canvas": where})     # shapes drawn on top of it
+            else:
+                problems.append(f"svg: {why}")
         with telemetry.span(trace, "overlay", "draw") as detail:
             detail.update({"shapes": len(items), "problems": problems[:5], "seconds": seconds,
+                           "svg_chars": sum(len(i.get("svg", "")) for i in items),
                            "texts": [i["text"][:40] for i in items if i["kind"] == "text"][:5]})
             shown = bool(items) and self.sensors is not None and self.sensors.send_threadsafe(
                 {"type": "draw", "items": items, "ttl": max(2.0, min(float(seconds or 20), 600.0)), "keep": keep})
@@ -311,7 +372,8 @@ class DrawOnScreenTool(Tool):
             return ToolResult(ok=False, output="Nothing to draw." + note)
         if not shown:
             return ToolResult(ok=False, output="The on-screen overlay isn't running (start Escanor with `open -a Escanor`)." + note)
-        return ToolResult(ok=True, output=f"Drew {len(items)} shape(s) on the user's screen for {int(min(seconds or 20, 600))} s (⌃⌥Esc or 'clear the screen' removes it)." + note)
+        by = f" (picture drawn by {drawn_by})" if drawn_by else ""
+        return ToolResult(ok=True, output=f"Drew {len(items)} shape(s){by} on the user's screen for {int(min(seconds or 20, 600))} s (⌃⌥Esc or 'clear the screen' removes it)." + note)
 
 
 MODES = ("auto", "approve", "guide")

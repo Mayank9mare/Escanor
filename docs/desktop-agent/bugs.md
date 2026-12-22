@@ -129,3 +129,14 @@
   light halo (black eyes were invisible). **Tests:** `test_a_tool_call_written_as_text_is_retried_and_never_kept`,
   `test_a_tool_call_written_as_text_is_never_read_aloud`, `test_old_used_tool_lines_reach_the_model_as_plain_notes`.
   Re-run on the same conversation: Groq drew, Groq limited, Gemini answered in plain words.
+
+### ~~D-B23. An SVG picture crashed the menubar (overlay, camera window, hotkeys gone)~~
+- **Found:** live: after the first picture, "the on-screen overlay isn't active"; crash report: an exception during a
+  redraw. Reproduced alone: the drawing loop read `item["color"]` before checking for a picture, which has none.
+- **Fix:** pictures are drawn before colours are read, and drawRect catches any drawing error (logs it, drops the
+  drawings) so a bad drawing can never take the menubar down again. Re-run: two pictures, menubar still up.
+
+### ~~D-B24. Free-form shapes were dropped over small omissions~~
+- **Found:** live: a wave sent without `"shape"`, an arrow with only `at` -> "missing or bad points".
+- **Fix:** the shape is guessed from what's given; an arrow with only `at` points there from the centre's side.
+  **Test:** `test_free_form_shapes_are_forgiving_about_what_the_model_leaves_out`.
