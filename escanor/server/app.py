@@ -123,6 +123,15 @@ def _event_message(event) -> dict | None:
     return None
 
 
+def _desktop_mode() -> str | None:
+    try:
+        from ..desktop.tools import current_mode
+        from .. import config
+        return current_mode(config.load_settings())
+    except Exception:  # noqa: BLE001
+        return None
+
+
 def create_server(app: Escanor, store: SessionStore, speech: Any | None, local_audio: AudioOut | None,
                   open_mic=default_mic):
     """`speech` has transcribe(wav)->str and synthesize(text)->wav (SpeechEngine),
@@ -271,13 +280,14 @@ def create_server(app: Escanor, store: SessionStore, speech: Any | None, local_a
         def run_it():
             token = telemetry.current_trace.set(trace)
             try:
-                return tool.run(task=str(body.get("task", "")))
+                return tool.run(task=str(body.get("task", "")), model=body.get("model") or None)
             finally:
                 telemetry.current_trace.reset(token)
         result = await asyncio.to_thread(run_it)
         calls = [i for i in telemetry.get_store().timeline(trace) if i["kind"] == "model"]
         telemetry.record_turn({"trace_id": trace, "started_at": telemetry._iso(started), "source": "desktop-eval",
-                               "model": app.settings["vision"]["screen_model"], "text": str(body.get("task", ""))[:300],
+                               "model": body.get("model") or app.settings["vision"]["screen_model"],
+                               "text": str(body.get("task", ""))[:300],
                                "duration_ms": (_time.monotonic() - clock) * 1000, "steps": len(calls), "tools": 1,
                                "input_tokens": sum(c["detail"].get("in") or 0 for c in calls),
                                "output_tokens": sum(c["detail"].get("out") or 0 for c in calls),
@@ -368,6 +378,7 @@ def create_server(app: Escanor, store: SessionStore, speech: Any | None, local_a
             "dj": dj.status() if dj is not None else None,
             "voice": voice_info(),
             "overlay": sensors.connected,
+            "desktop_mode": _desktop_mode(),
             "live": app.services["live"].status() if app.services.get("live") else None,
             "camera": sensors.camera or None,
         })
@@ -376,6 +387,21 @@ def create_server(app: Escanor, store: SessionStore, speech: Any | None, local_a
         stopper = app.services.get("desktop_stop")
         if stopper is not None:
             stopper()
+
+    @web.post("/api/desktop/mode")
+    def desktop_mode(mode: str) -> JSONResponse:
+        from ..desktop.tools import MODES
+        from .. import state
+        if mode not in MODES:
+            return JSONResponse({"ok": False, "error": f"mode must be one of {', '.join(MODES)}"}, status_code=400)
+        state.set("desktop_mode", mode)
+        return JSONResponse({"ok": True, "mode": mode})
+
+    @web.post("/api/camera/watch")
+    async def camera_watch(on: bool) -> JSONResponse:
+        """Presence & gestures on/off (the menubar runs the camera)."""
+        ok = await sensors.send({"type": "watch", "on": on})
+        return JSONResponse({"ok": ok, **({} if ok else {"error": "the menubar isn't running"})}, status_code=200 if ok else 409)
 
     @web.post("/api/camera/lab")
     async def camera_lab(seconds: float = 40) -> JSONResponse:
@@ -395,6 +421,10 @@ def create_server(app: Escanor, store: SessionStore, speech: Any | None, local_a
         """Hotkey down: stop Escanor mid-sentence and start recording."""
         if speech is None or local_audio is None:
             return JSONResponse({"ok": False, "error": "voice is off on this server"}, status_code=409)
+        live_chat = app.services.get("live")
+        if live_chat is not None and live_chat.on:     # during a live chat the key is its hold-to-talk
+            live_chat.hold(True)
+            return JSONResponse({"ok": True, "live": True})
         local_audio.interrupt()
         stop_desktop()
         await hub.cancel(hub.session("latest").id)
@@ -502,6 +532,10 @@ def create_server(app: Escanor, store: SessionStore, speech: Any | None, local_a
         """Hotkey up: transcribe what was said and answer it aloud."""
         if speech is None or local_audio is None:
             return JSONResponse({"ok": False, "error": "voice is off on this server"}, status_code=409)
+        live_chat = app.services.get("live")
+        if live_chat is not None and live_chat.on:
+            live_chat.hold(False)
+            return JSONResponse({"ok": True, "live": True})
         return JSONResponse(await finish_talk())
 
     @web.post("/api/explain")

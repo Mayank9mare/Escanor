@@ -267,6 +267,48 @@ async function switchVoice() {
 }
 $("voice").onclick = switchVoice;
 
+// ---------- eyes & hands: desktop mode, video chat, presence (this Mac only: /api/status is local) ----------
+
+let deskStatus = null;
+async function loadDesk() {
+  try {
+    const response = await fetch("/api/status");
+    if (!response.ok) return;                 // on a paired phone: these are the Mac's controls
+    deskStatus = await response.json();
+  } catch (_) { return; }
+  const mode = $("desk-mode"), live = $("live"), presence = $("presence");
+  if (deskStatus.desktop_mode) { mode.hidden = false; mode.value = deskStatus.desktop_mode; }
+  if (deskStatus.live) {
+    live.hidden = false;
+    live.textContent = deskStatus.live.on ? "End video chat" : "Video chat";
+    live.setAttribute("aria-pressed", String(!!deskStatus.live.on));
+  }
+  if (deskStatus.overlay) {
+    presence.hidden = false;
+    const on = !!(deskStatus.camera && deskStatus.camera.watching);
+    presence.setAttribute("aria-pressed", String(on));
+    presence.textContent = on ? "Presence · on" : "Presence";
+  }
+}
+$("desk-mode").onchange = async (e) => {
+  const r = await fetch(`/api/desktop/mode?mode=${encodeURIComponent(e.target.value)}`, { method: "POST" });
+  op(r.ok ? `SCREEN MODE → ${e.target.value.toUpperCase()}` : "SCREEN MODE: FAILED", !r.ok);
+};
+$("live").onclick = async () => {
+  const on = deskStatus && deskStatus.live && deskStatus.live.on;
+  const info = await (await fetch(on ? "/api/live/stop" : "/api/live/start", { method: "POST" })).json();
+  op((info.message || info.error || "").toUpperCase().slice(0, 60), !info.ok && !on);
+  setTimeout(loadDesk, 500);
+};
+$("presence").onclick = async () => {
+  const on = !(deskStatus && deskStatus.camera && deskStatus.camera.watching);
+  const r = await fetch(`/api/camera/watch?on=${on}`, { method: "POST" });
+  op(r.ok ? (on ? "PRESENCE ON (CAMERA ON)" : "PRESENCE OFF") : "CAMERA: MENUBAR NOT RUNNING", !r.ok);
+  setTimeout(loadDesk, 1500);
+};
+loadDesk();
+setInterval(loadDesk, 5000);
+
 // ---------- keyboard ----------
 
 document.addEventListener("keydown", (e) => {

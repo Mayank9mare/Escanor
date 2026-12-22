@@ -108,8 +108,9 @@ def test_refuses_a_payment_button_and_tells_the_planner(tmp_path):
 
 
 def test_skips_when_the_element_moved(tmp_path):
-    t = task(tmp_path, [{"thought": "x", "actions": [{"do": "click", "element": 0}]},
-                        {"thought": "ok", "actions": [], "done": True, "say": "done"}], target=Target(label="Delete everything"))
+    done = {"thought": "ok", "actions": [], "done": True, "say": "done"}
+    t = task(tmp_path, [{"thought": "x", "actions": [{"do": "click", "element": 0}]}, done, done],
+             target=Target(label="Delete everything"))
     t.run("go to today")
     assert t.executor.log == [] and "isn't under that spot" in t.planner.seen[1]
 
@@ -144,7 +145,8 @@ def test_modes_auto_never_asks_approve_asks_guide_never_acts(tmp_path):
     settings = config.load_settings()
     services = {}
     made = []
-    tool = UseComputerTool(lambda: made.append(1) or task(tmp_path, [{"thought": "d", "actions": [], "done": True, "say": "ok"}]),
+    done = {"thought": "d", "actions": [], "done": True, "say": "ok"}
+    tool = UseComputerTool(lambda: made.append(1) or task(tmp_path, [done, done]),
                            settings, services)
     assert tool.side_effect == "external" and current_mode(settings) == "auto"
     assert tool.confirmation_needed({"task": "x"}) is False
@@ -173,12 +175,12 @@ def test_a_busy_planner_is_retried_once(tmp_path):
                 raise RuntimeError("Error code: 503 - high demand")
             return super().chat(messages, tools)
     t = DesktopTask(fake_observer(tmp_path), Executor(dry_run=True), Floors(),
-                    Busy([{"thought": "d", "actions": [], "done": True, "say": "ok"}]), lambda *a, **k: Target())
+                    Busy([{"thought": "d", "actions": [], "done": True, "say": "ok"}] * 2), lambda *a, **k: Target())
     import escanor.desktop.loop as loop_module
     original = loop_module.DesktopTask._ask
     loop_module.DesktopTask._ask = lambda self, m, text, image, retry_after=0: original(self, m, text, image, 0)
     try:
-        assert t.run("x").status == "done" and Busy.calls == 2
+        assert t.run("x").status == "done" and Busy.calls == 3
     finally:
         loop_module.DesktopTask._ask = original
 
@@ -200,3 +202,14 @@ def test_opening_an_app_ends_the_batch(tmp_path):
     t = task(tmp_path, plans)
     t.run("x")
     assert t.executor.log == [("open_app", "Notes")]          # the type waited for a fresh look
+
+
+def test_done_before_any_action_must_be_confirmed(tmp_path):
+    """D-B15: a weaker planner said 'I need to type milk' with done:true on step 1."""
+    premature = {"thought": "I need to type milk into the field", "actions": [], "done": True, "say": "Added milk."}
+    t = task(tmp_path, [premature, {"thought": "type it", "actions": [{"do": "click", "element": 0}]},
+                        {"thought": "now done", "actions": [], "done": True, "say": "Added milk."}])
+    outcome = t.run("add milk")
+    assert outcome.status == "done" and t.executor.log and "no action has been taken yet" in t.planner.seen[1]
+    t = task(tmp_path, [premature, premature])
+    assert t.run("is dark mode on?").status == "done" and t.executor.log == []     # confirmed: nothing to do

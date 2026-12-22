@@ -181,7 +181,9 @@ class Camera:
                     joints[ours] = (location.x, location.y, float(point.confidence()))
             pose = classify(joints)
             wrist_x = joints.get("wrist", (None,))[0]
-        gesture = self.gestures.update(now, pose, wrist_x)
+        if face_count:
+            self._last_face = now
+        gesture = self.gestures.update(now, pose, wrist_x, facing=now - getattr(self, "_last_face", -1e9) <= 1.5)
         if self._lab is not None:
             path, until = self._lab
             if now > until:

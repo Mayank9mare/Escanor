@@ -22,6 +22,11 @@
     <div class="controls">
       <select id="model" aria-label="Model"></select>
       <label class="toggle"><input type="checkbox" id="speak-typed"> voice replies to text</label>
+      <select id="desk-mode" title="On your screen: auto does tasks, approve asks first, guide only points" hidden>
+        <option value="auto">Screen · auto</option><option value="approve">Screen · approve</option><option value="guide">Screen · guide</option>
+      </select>
+      <button id="live" type="button" title="Live video chat: he hears and sees you" hidden>Video chat</button>
+      <button id="presence" type="button" aria-pressed="false" title="Presence &amp; gestures (camera stays on)" hidden>Presence</button>
       <button id="voice" type="button" title="Switch voice (V)" hidden>Voice</button>
       <button id="sound" type="button" aria-pressed="true" title="Sound cues">Sound</button>
       <button id="toggle-log" type="button" aria-pressed="true" title="Transcript (T)">Transcript</button>

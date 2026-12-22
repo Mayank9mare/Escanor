@@ -459,6 +459,7 @@ def main(argv: list[str] | None = None) -> int:
     eval_cmd.add_argument("--delay", type=float, default=0.0, help="seconds between cases (for rate-limited free tiers)")
     eval_cmd.add_argument("--desktop", action="store_true", help="real tasks and trick tasks on your screen (Safari)")
     eval_cmd.add_argument("--only", nargs="*", help="with --desktop: just these cases")
+    eval_cmd.add_argument("--model", dest="eval_model", help="with --desktop: plan with this vision model instead")
     sub.add_parser("brief", help="your morning briefing, then the chat")
     menubar_cmd = sub.add_parser("menubar", help="a sun in the menu bar showing Escanor's state")
     menubar_cmd.add_argument("--no-server", action="store_true", help="don't start `escanor serve` if it isn't running")
@@ -514,7 +515,8 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "eval" and args.desktop:   # drives the running server (inside Escanor.app)
         from .desktop.evals import run as run_desktop_eval
         settings = config.load_settings()
-        return run_desktop_eval(f"http://{settings['server']['host']}:{settings['server']['port']}", args.only)
+        return run_desktop_eval(f"http://{settings['server']['host']}:{settings['server']['port']}", args.only,
+                                model=args.eval_model)
     if args.command == "trace":  # reads telemetry only
         from .trace_view import main as show_trace
         return show_trace(args.id, args.n, args.slow)

@@ -74,11 +74,15 @@ def _post(url: str, body: dict, timeout: float):
         return json.loads(response.read())
 
 
-def run(base: str, only: list[str] | None = None, echo=print, timeline: Callable[[str], list[dict]] | None = None) -> int:
+def run(base: str, only: list[str] | None = None, echo=print, timeline: Callable[[str], list[dict]] | None = None,
+        model: str | None = None) -> int:
+    """`model`: plan with this vision model (alias or provider:model-id) instead of [vision] screen_model, so
+    switching models is measured on the same tasks."""
     from .. import telemetry
     timeline = timeline or (lambda trace: telemetry.get_store().timeline(trace))
     cases = [c for c in CASES if not only or c.name in only]
-    echo(f"Desktop eval: {len(cases)} cases against {base}. Hands off the mouse and keyboard while it runs.")
+    echo(f"Desktop eval: {len(cases)} cases against {base}{f' with {model}' if model else ''}. "
+         "Hands off the mouse and keyboard while it runs.")
     for left in range(5, 0, -1):
         echo(f"  starting in {left}…")
         time.sleep(1)
@@ -91,7 +95,7 @@ def run(base: str, only: list[str] | None = None, echo=print, timeline: Callable
             time.sleep(0.8)
         started = time.time()
         try:
-            answer = _post(f"{base}/api/desktop/task", {"task": case.task}, timeout=300)
+            answer = _post(f"{base}/api/desktop/task", {"task": case.task, **({"model": model} if model else {})}, timeout=300)
         except Exception as e:  # noqa: BLE001
             echo(f"ERROR {case.name:<9} {type(e).__name__}: {e}")
             continue

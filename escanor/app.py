@@ -232,12 +232,14 @@ def install_assistant(escanor: Escanor) -> None:
         escanor.agent.tools.add(PointAtTool(observer, sensors))
         from .desktop.tools import SetDesktopModeTool, UseComputerTool
 
-        def make_desktop_task():
+        def make_desktop_task(model: str | None = None):
             from .desktop.act import Executor
             from .desktop.floors import Floors, live_target
             from .desktop.frontmost import frontmost
             from .desktop.loop import DesktopTask
-            planner, _ = vision.build(escanor.settings, "screen_model", build_model)
+            settings = escanor.settings if not model else {**escanor.settings,
+                                                          "vision": {**escanor.settings["vision"], "screen_model": model}}
+            planner, _ = vision.build(settings, "screen_model", build_model)
             return DesktopTask(observer, Executor(), Floors(escanor.settings["desktop"].get("floors")), planner,
                                live_target, sensors, max_steps=int(escanor.settings["desktop"].get("max_steps", 15)),
                                front_bundle=lambda: frontmost().bundle)

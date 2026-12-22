@@ -190,13 +190,14 @@ class UseComputerTool(Tool):
     def describe_call(self, arguments: dict) -> str:
         return f"do this on your screen: {arguments.get('task', '')[:120]}"
 
-    def run(self, task: str) -> ToolResult:
+    def run(self, task: str, model: str | None = None) -> ToolResult:
+        """`model` (evals only): plan with this vision model instead of [vision] screen_model."""
         mode = current_mode(self._settings)
         if mode == "guide":
             return ToolResult(ok=False, output="Guide mode is on: I only point. Use observe_screen and point_at to "
                                                 "show the user the next step, or they can switch to auto.")
         try:
-            desktop_task = self._make_task()
+            desktop_task = self._make_task(model) if model else self._make_task()
         except (ValueError, RuntimeError, ImportError) as e:
             return ToolResult(ok=False, output=f"Can't act on the screen: {e}")
         self._services["desktop_stop"] = desktop_task.stop

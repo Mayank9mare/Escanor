@@ -116,6 +116,9 @@ class DesktopTask:
         last_hash = ""
         same_screen = 0
         refusals: list[str] = []
+        acted = False
+        acted_last_step = False
+        claimed_done = 0
         self._overlay({"type": "status", "text": "Escanor is working · ⌃⌥Esc to stop"})
         try:
             for step in range(1, self.max_steps + 1):
@@ -130,15 +133,24 @@ class DesktopTask:
                 except Paused as e:
                     return Outcome("paused", f"I stopped looking: {e}", steps)
                 digest = hashlib.sha1(observation.listing().encode()).hexdigest()
-                same_screen = same_screen + 1 if digest == last_hash else 0
+                if acted_last_step:     # only actions that changed nothing count; a step of talk doesn't
+                    same_screen = same_screen + 1 if digest == last_hash else 0
                 last_hash = digest
+                acted_last_step = False
                 if same_screen >= 2:
                     return Outcome("stuck", "the screen stopped changing after my last actions", steps)
                 plan = self._plan(trace, task, observation, notes, step)
                 record = StepRecord(observation.id, str(plan.get("thought", ""))[:160])
                 steps.append(record)
                 if plan.get("done"):
-                    return Outcome("done", str(plan.get("say") or plan.get("thought") or "done"), steps)
+                    claimed_done += 1
+                    if acted or claimed_done >= 2:
+                        return Outcome("done", str(plan.get("say") or plan.get("thought") or "done"), steps)
+                    # Done before doing anything? A weaker model said "I need to type 'milk'" and done:true in
+                    # one breath (D-B15). Make it check: done again is accepted (some tasks need nothing).
+                    notes = ["You said done but no action has been taken yet. Check the screen: if the task is "
+                             "really already complete, say done again; otherwise act."]
+                    continue
                 if plan.get("blocked"):
                     return Outcome("blocked", str(plan["blocked"]), steps)
                 if not plan["actions"]:
@@ -154,6 +166,8 @@ class DesktopTask:
                         return Outcome("stopped", f"paused: {e}; the Mac is yours", steps)
                     record.actions.append(result)
                     notes.append(result)
+                    if not result.startswith(("refused", "skipped")):
+                        acted = acted_last_step = True
                     if result.startswith("refused"):
                         refusals.append(result)
                         if len(refusals) >= 2:     # it would only keep trying: that's the user's to do

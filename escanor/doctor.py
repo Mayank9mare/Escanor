@@ -279,6 +279,32 @@ def vision_checks(settings: dict, build: Callable) -> list[Check]:
     return out
 
 
+def live_check(settings: dict) -> list[Check]:
+    """Does Gemini Live accept a session with the configured live model? (setup only, no audio)"""
+    import asyncio
+    spec = settings["vision"]["live_model"]
+    key = config.get_api_key("gemini")
+    if not key:
+        return [Check(WARN, "live video chat", "no GEMINI_API_KEY")]
+    model = spec.split(":", 1)[1] if spec.startswith("gemini:") else spec
+
+    async def probe() -> str:
+        import websockets
+        from .live.session import URL
+        async with websockets.connect(URL, additional_headers={"x-goog-api-key": key}, open_timeout=10) as ws:
+            await ws.send(json.dumps({"setup": {"model": f"models/{model}", "generationConfig": {"responseModalities": ["AUDIO"]},
+                                                "outputAudioTranscription": {}}}))
+            return json.loads(await asyncio.wait_for(ws.recv(), 10)).__repr__()
+    started = time.monotonic()
+    try:
+        answer = asyncio.run(probe())
+    except Exception as e:  # noqa: BLE001
+        return [Check(FAIL, "live video chat", f"{model}: {_short(e, 100)}")]
+    ok = "setupComplete" in answer
+    return [Check(OK if ok else FAIL, "live video chat", f"{model}: " + (f"session accepted in {time.monotonic() - started:.1f}s"
+                                                                          if ok else _short(answer, 100)))]
+
+
 def _brain(settings: dict) -> list[Check]:
     root = config.data_dir() / "brain"
     notes = len(list(root.rglob("*.md"))) if root.exists() else 0
@@ -296,7 +322,7 @@ def run(settings: dict, build: Callable, models: bool = True, echo: Callable[[st
     ]
     if models:
         sections.append(("Models (live: one small request per check)", lambda: _models(settings, build)))
-        sections.append(("Vision (live: one picture per role)", lambda: vision_checks(settings, build)))
+        sections.append(("Vision (live: one picture per role)", lambda: vision_checks(settings, build) + live_check(settings)))
     failed = 0
     for title, collect in sections:
         echo(title)

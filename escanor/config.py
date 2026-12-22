@@ -203,6 +203,9 @@ DEFAULTS: dict[str, Any] = {
         "max_minutes": 15,        # per chat
         "daily_minutes": 60,      # per day (it streams continuously)
         "video_fps": 1,           # camera frames a second
+        # "auto": Escanor's speech detector decides when you're talking (answers anyone nearby);
+        # "hold": only what you say while holding ⌃⌥Space is sent.
+        "turn_taking": "auto",
     },
     "telemetry": {
         # Traces stay in ~/.escanor/telemetry.db (`escanor trace`, the HUD's Traces page).

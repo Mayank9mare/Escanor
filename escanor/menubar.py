@@ -231,6 +231,9 @@ def run(settings: dict, start_server: bool = True) -> None:
 
         def _on_sensor(self, message: dict) -> None:
             kind = message.get("type")
+            if kind == "watch":
+                self.toggle_watch(None, on=bool(message.get("on")))
+                return
             if kind == "stream":
                 try:
                     self._camera().stream(float(message.get("fps", 0)))

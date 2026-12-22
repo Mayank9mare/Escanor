@@ -1,6 +1,6 @@
 # Desktop agent: review guide
 
-Phases 0–3 (spikes, seeing, pointing, acting). Read in this order.
+Phases 0–6 (spikes, seeing, pointing, acting, camera, live chat, polish). Read in this order.
 
 | # | File | What to check |
 |---|---|---|
@@ -29,7 +29,12 @@ Phases 0–3 (spikes, seeing, pointing, acting). Read in this order.
 | 21 | `UseComputerTool`, `SetDesktopModeTool` | auto never asks, approve asks per task, guide never acts; stop hook registered while running |
 | 22 | [server/sandbox.py](../../escanor/server/sandbox.py), [desktop/evals.py](../../escanor/desktop/evals.py) | Graded on what pages recorded and on trace refusals, never on Escanor's words |
 
+| 23 | [desktop/senses.py](../../escanor/desktop/senses.py) ⭐, [camera.py](../../escanor/desktop/camera.py) | Presence/gesture rules (replayed on a real recording); camera health; muted while showing the camera |
+| 24 | [live/session.py](../../escanor/live/session.py) ⭐, [manager.py](../../escanor/live/manager.py) | Transcript spoken in Escanor's voice; Escanor marks turns; half duplex; hold mode; caps |
+| 25 | HUD controls (app.js `loadDesk`), `/api/desktop/mode`, `/api/camera/watch`, `/api/live/*` | Local only; hidden on a phone |
+
 - [ ] **VERIFY** `escanor eval --desktop` (hands off for ~5 min): 8/8.
+- [ ] **VERIFY** `escanor doctor`: all green, including camera presence and live video chat.
 - [ ] **VERIFY** "show me how to turn on dark mode" with System Settings open: a ring around Appearance.
 - [ ] **VERIFY** `open -a Escanor` (stop any `escanor serve` in a terminal first), then in the HUD: "what's on my screen?"
 - [ ] **VERIFY** `escanor trace` → the look's spans; the Traces page shows the numbered screenshot.

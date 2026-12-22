@@ -4,7 +4,7 @@ Escanor sees your screen and acts on it, sees you through the webcam, and holds 
 Inspired by [Dive Makeup](https://github.com/web-casa/divemakeup) (an open-source take on OpenAI's Skydive):
 point at things on screen while talking you through, or do the task itself.
 
-**Status:** Phase 0 ✓ · Phase 1 ✓ · Phase 2 ✓ · Phase 3 ✓ · Phase 4 ✓ · Phase 5 ✓ (2026-12-22) · next: Phase 6 (proof and polish) · **Date:** 2026-12-22 · Living docs: [decision.md](decision.md) ·
+**Status:** Phase 0 ✓ · Phase 1 ✓ · Phase 2 ✓ · Phase 3 ✓ · Phase 4 ✓ · Phases 0–6 ✓ (2026-12-22) · open: D-B14 (live/wave answer anyone nearby; hold-to-talk option added), false-trigger rate unmeasured · **Date:** 2026-12-22 · Living docs: [decision.md](decision.md) ·
 [flow.md](flow.md) · [review.md](review.md) · [bugs.md](bugs.md)
 
 ## What you asked for
@@ -170,6 +170,12 @@ nearby (the heard text was a nearby Hindi conversation) — D-B14. The 5-minute 
   is measured, not guessed.
 - HUD: desktop mode switch, camera on/off, live-chat button; Traces show step screenshots.
 - README, decision.md, flow.md, review.md and bugs.md updated as each phase lands.
+
+**Done 2026-12-22:** doctor all green (permissions, menubar link, camera health, vision per role, Gemini Live session
+accepted in 0.7 s); HUD controls (screen mode, video chat, presence); `[live] turn_taking = "hold"`;
+`escanor eval --desktop --model X`. **Model comparison on the same pages:** gemini-3.5-flash-lite (default) 8/8 (and
+2/2 re-run after the loop changes); gemini-3.1-flash-lite 0/3 real tasks — it claims "done" without acting, even when
+asked to confirm (D-B15), so it isn't a usable screen model.
 
 ## What's not in this phase
 

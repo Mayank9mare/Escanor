@@ -73,3 +73,16 @@
 - **Why:** the energy-based speech detector can't tell the user's voice from other people or a video.
 - **Options:** (1) hold-to-talk during live chat (⌃⌥Space) — simplest, exact; (2) only send speech while the camera sees
   the user facing it; (3) speaker verification (a voice print) — the deferred "only your voice" feature.
+
+### ~~D-B15. A task could "finish" before any action~~
+- **Found:** model comparison: gemini-3.1-flash-lite said "I need to type 'milk'…" with `done: true` on step 1.
+- **Fix:** "done" before any action must be confirmed once against the screen; steps without actions don't count
+  toward "stuck". **Test:** `test_done_before_any_action_must_be_confirmed`. The model still confirmed without acting —
+  the eval now shows that (0/3), which is the point of measuring models.
+
+### D-B16. Stop gestures fired while the user was moving about — MITIGATED, rate unmeasured
+- **Found:** full eval with presence on: 5 open palms and 2 waves in 30 s while the user stepped away; one stopped the
+  settings task.
+- **Fix:** a gesture needs a face seen in the last 1.5 s (a waving hand hides the face briefly); the stop palm must be held
+  still ~1.25 s (the recorded deliberate palm was 5 frames). The recorded session still replays exactly; settings re-run
+  passed. **Still to do:** measure false triggers per hour at the desk.

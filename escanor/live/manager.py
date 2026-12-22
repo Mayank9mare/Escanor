@@ -30,6 +30,7 @@ class LiveManager:
         self.session: LiveSession | None = None
         self._task: asyncio.Task | None = None
         self._mic_task: asyncio.Task | None = None
+        self.held = False          # [live] turn_taking = "hold": ⌃⌥Space is down (D-B14)
 
     @property
     def on(self) -> bool:
@@ -107,6 +108,19 @@ class LiveManager:
             if self._frame in handlers:
                 handlers.remove(self._frame)
 
+    @property
+    def hold_mode(self) -> bool:
+        return self.settings.get("live", {}).get("turn_taking", "auto") == "hold"
+
+    def hold(self, down: bool) -> None:
+        """Hold-to-talk during a live chat: only what you say while holding is sent."""
+        if self.session is None or not self.on or down == self.held:
+            return
+        self.held = down
+        if self.audio is not None and down:
+            self.audio.interrupt()         # talking over Escanor: he stops
+        self.session.activity(down)
+
     async def _mic(self) -> None:
         try:
             mic = self.open_mic()
@@ -123,13 +137,17 @@ class LiveManager:
                 session = self.session
                 if session is None:
                     continue
-                if self.audio is not None and self.audio.speaking:
+                if self.audio is not None and self.audio.speaking and not self.held:
                     if talking:               # never leave a turn open while Escanor talks
                         session.activity(False)
                         talking = False
                     pre_roll.clear()
                     continue
                 pcm = frame.astype("<i2").tobytes()
+                if self.hold_mode:                  # only while ⌃⌥Space is held: nobody else gets through
+                    if self.held:
+                        session.add_audio(pcm)
+                    continue
                 speech = vad.is_speech(frame)
                 if not talking:
                     pre_roll = (pre_roll + [pcm])[-4:]         # keep the start of the first word

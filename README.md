@@ -140,8 +140,15 @@ ignored while you're showing him something.
 **Live video chat.** "Let's video chat" (or **Start video chat** in the menubar) opens a continuous conversation with
 Gemini Live that also sees you through the camera (1 frame a second). Escanor speaks its answers in his own voice, uses
 his tools mid-conversation (same permission rules), and the transcript lands in the HUD. ⌃⌥Esc, an open palm or
-"End video chat" ends it; `[live] max_minutes` (15) and `daily_minutes` (60) cap it. It answers anyone talking nearby
-for now (a known issue). See the [plan](docs/desktop-agent/PLAN.md).
+"End video chat" ends it; `[live] max_minutes` (15) and `daily_minutes` (60) cap it. By default his speech detector decides when you're
+talking, so he answers anyone talking nearby; with `[live] turn_taking = "hold"` only what you say while holding
+**⌃⌥Space** is sent.
+
+The HUD has the controls too: **Screen · auto/approve/guide**, **Video chat**, and **Presence**. `escanor doctor`
+checks all of it live (permissions, the menubar link, camera health, each vision model, a Gemini Live session), and
+`escanor eval --desktop --model <name>` measures another screen model on the same practice pages before you switch.
+Design and results: [plan](docs/desktop-agent/PLAN.md), [decisions](docs/desktop-agent/decision.md),
+[bugs](docs/desktop-agent/bugs.md).
 
 ## Traces
 

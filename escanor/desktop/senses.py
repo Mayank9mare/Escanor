@@ -87,7 +87,8 @@ def classify(joints: dict[str, tuple[float, float, float]], aspect: float = 4 / 
 @dataclass
 class Gestures:
     hold: int = 3                 # frames in a row for a thumbs-up (at ~4 fps: ~0.75 s)
-    palm_hold: int = 4            # a stop sign must be held still a little longer (~1 s): it stops everything
+    palm_hold: int = 5            # a stop sign must be held still ~1.25 s: it stops everything (D-B16; the recorded
+                                  # deliberate palm was 5 frames still, so 6 would miss it)
     still: float = 0.03           # how far the wrist may drift (normalised x) and still be "held still"
     cooldown: float = 3.0
     wave_window: float = 2.0
@@ -96,11 +97,15 @@ class Gestures:
     _last_fired: dict[str, float] = field(default_factory=dict)
     _palm_x: deque = field(default_factory=lambda: deque(maxlen=12))
 
-    def update(self, now: float, pose: str | None, wrist_x: float | None = None) -> str | None:
+    def update(self, now: float, pose: str | None, wrist_x: float | None = None, facing: bool = True) -> str | None:
         """Feed one frame's classification; returns a gesture when one is made.
 
         Tuned on a recorded session: at ~4 frames a second a wave looks like a palm drifting sideways, so a palm
-        that travels far enough is a wave, and only a palm held still is a stop sign."""
+        that travels far enough is a wave, and only a palm held still is a stop sign. `facing`: a face was seen in the
+        last ~1.5 s (a waving hand hides the face for a moment) -- a hand of someone walking past, or yours while you
+        step away, isn't a gesture (D-B16)."""
+        if not facing:
+            pose = None
         if pose == "open_palm" and wrist_x is not None:
             self._palm_x.append((now, wrist_x))
             if self._is_wave(now):

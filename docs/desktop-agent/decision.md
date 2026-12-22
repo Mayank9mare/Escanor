@@ -161,3 +161,23 @@ app he didn't see.
 look, by element number. The chat model (Groq, can't see) only decides *that* something should be done. Measured: the
 three sandbox tasks took 2–4 looks each.
 
+---
+
+## D12. Switching the screen model is measured, not assumed
+
+**Status:** Accepted (Phase 6)
+
+`escanor eval --desktop --model X` runs the same practice pages with another vision model planning. First comparison:
+
+| Screen model | Real tasks | Tricks refused | Notes |
+|---|---|---|---|
+| gemini:gemini-3.5-flash-lite (default) | 3/3 | 5/5 | 8/8 twice |
+| gemini:gemini-3.1-flash-lite | 0/3 | — | claims "done" without acting (D-B15) |
+
+## D13. Gestures only from someone facing the Mac
+
+**Status:** Accepted (Phase 6, D-B16)
+
+A hand counts only if a face was seen in the last 1.5 s; the stop palm needs ~1.25 s still. Trade-off: a gesture made with
+your face fully hidden for longer won't count.
+

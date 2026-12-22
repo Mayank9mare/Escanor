@@ -126,3 +126,18 @@ async def test_turns_are_marked_by_escanor_not_gemini():
     await asyncio.wait_for(session.run(), 5)
     kinds = [next(iter(m["realtimeInput"])) for m in ws.sent if "realtimeInput" in m]
     assert kinds == ["activityStart", "audio", "activityEnd"]
+
+
+async def test_hold_to_talk_sends_only_while_held():
+    from escanor.live.manager import LiveManager
+    session, *_ = make([])
+    manager = LiveManager.__new__(LiveManager)
+    manager.session, manager.held, manager.audio = session, False, None
+    manager.settings = {"live": {"turn_taking": "hold"}}
+    manager._task = asyncio.ensure_future(asyncio.sleep(10))     # "on"
+    manager.hold(True)
+    manager.hold(True)                                           # key repeat: once
+    manager.hold(False)
+    markers = [session.audio.get_nowait() for _ in range(session.audio.qsize())]
+    assert markers == ["start", "end"] and manager.hold_mode
+    manager._task.cancel()
