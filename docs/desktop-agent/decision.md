@@ -128,3 +128,13 @@ four permissions were granted on 2026-12-22.
 | 0.7 camera + Vision | **presence ✓, gestures unverified.** Camera frames need BGRA (the default `2vuy` works too, but BGRA is asked for explicitly); Vision runs at 20–90 ms a frame, ~40 % CPU at 8 fps (≈10 % at the planned 2 fps). With the user in view: **a face in 73/74 frames** (the 4 earlier runs had no one in view and correctly found none). Hand pose found 0 hands; brightness stayed flat, so the hand was likely out of frame: verify in the Phase 4 desk test. |
 | 0.8 Gemini Live | ✓ with AUDIO + transcription (D5) |
 
+---
+
+## D9. The screen model answers; the chat model gets text
+
+**Status:** Accepted (Phase 1, 2026-12-22)
+
+The default chat model (Groq gpt-oss) can't see images, and the old `look_at_screen` attached the screenshot for the
+chat model. `observe_screen` sends the numbered screenshot + element list to `[vision] screen_model` and returns its
+answer, with the cited elements, as text, so any chat model works. Cost: one extra model call per look.
+

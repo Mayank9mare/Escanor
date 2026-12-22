@@ -29,7 +29,9 @@ BUNDLE_ID = "com.escanor.app"
 
 
 def app_path() -> Path:
-    return Path.home() / "Applications" / "Escanor.app"
+    """~/Applications/Escanor.app (ESCANOR_APP to override: tests point it elsewhere)."""
+    import os
+    return Path(os.environ.get("ESCANOR_APP", str(Path.home() / "Applications" / "Escanor.app")))
 
 
 def launch_file() -> Path:

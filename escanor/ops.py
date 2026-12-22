@@ -68,7 +68,15 @@ def service(action: str, run=subprocess.run, menubar: bool = False) -> int:
     logs = config.data_dir() / "logs"
     logs.mkdir(parents=True, exist_ok=True)
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_bytes(service_plist(executable, logs, command, label))
+    plist = service_plist(executable, logs, command, label)
+    from .macos import app as mac_app
+    if menubar and mac_app.app_path().exists():
+        # Through Escanor.app, so the menubar and the server it starts have the app's
+        # Screen Recording, Accessibility and Camera permissions (desktop-agent D7).
+        mac_app.set_command(mac_app.default_command())
+        plist = plistlib.dumps({**plistlib.loads(plist),
+                                "ProgramArguments": ["/usr/bin/open", "-W", "-a", str(mac_app.app_path())]})
+    path.write_bytes(plist)
     run(["launchctl", "bootout", f"{domain}/{label}"], capture_output=True)
     result = run(["launchctl", "bootstrap", domain, str(path)], capture_output=True, text=True)
     if result.returncode != 0:

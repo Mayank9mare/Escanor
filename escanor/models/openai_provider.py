@@ -17,7 +17,7 @@ from __future__ import annotations
 import json
 from typing import Iterator
 from .base import Model, ModelResponse, StreamEvent, ToolCall
-from .images import FOLLOW_UP_TEXT, tool_images
+from .images import FOLLOW_UP_TEXT, load_image, tool_images
 
 
 class OpenAIModel(Model):
@@ -167,7 +167,13 @@ class OpenAIModel(Model):
                 openai_messages.append({"role": "system", "content": m["content"]})
 
             elif m["role"] == "user":
-                openai_messages.append({"role": "user", "content": m["content"]})
+                images = [load_image(path) for path in m.get("images") or []]
+                if any(images):   # a vision request (vision.py): text, then the pictures
+                    content: list[dict] = [{"type": "text", "text": m["content"]}]
+                    content += [{"type": "image_url", "image_url": {"url": f"data:{i[0]};base64,{i[1]}"}} for i in images if i]
+                    openai_messages.append({"role": "user", "content": content})
+                else:
+                    openai_messages.append({"role": "user", "content": m["content"]})
 
             elif m["role"] == "assistant":
                 entry: dict = {"role": "assistant", "content": m.get("content") or None}

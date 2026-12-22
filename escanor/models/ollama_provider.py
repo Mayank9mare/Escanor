@@ -18,7 +18,7 @@ import urllib.error
 import urllib.request
 from typing import Iterator
 from .base import Model, ModelResponse, StreamEvent, ToolCall
-from .images import FOLLOW_UP_TEXT, tool_images
+from .images import FOLLOW_UP_TEXT, load_image, tool_images
 
 # Some Ollama models advertise "tools" in their capabilities but don't
 # reliably populate the native message.tool_calls field -- in testing,
@@ -259,7 +259,11 @@ class OllamaModel(Model):
                 ollama_messages.append({"role": "system", "content": m["content"]})
 
             elif m["role"] == "user":
-                ollama_messages.append({"role": "user", "content": m["content"]})
+                images = [load_image(path) for path in m.get("images") or []]
+                entry = {"role": "user", "content": m["content"]}
+                if any(images):   # a vision request (vision.py)
+                    entry["images"] = [i[1] for i in images if i]
+                ollama_messages.append(entry)
 
             elif m["role"] == "assistant":
                 entry: dict = {"role": "assistant", "content": m.get("content") or ""}

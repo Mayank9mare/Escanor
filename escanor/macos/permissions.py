@@ -73,3 +73,17 @@ def request_and_report() -> int:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(result, indent=2) + "\n")
     return 0
+
+
+def app_status() -> dict[str, str]:
+    """The permissions as Escanor.app has them (they differ from a terminal's):
+    asks the app to report, without prompting. Empty if the app isn't installed."""
+    from . import app
+    if not app.app_path().exists():
+        return {}
+    report_path().unlink(missing_ok=True)
+    app.run_in_app(["app", "_status"])
+    try:
+        return json.loads(report_path().read_text())
+    except (OSError, ValueError):
+        return {}

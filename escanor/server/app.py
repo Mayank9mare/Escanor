@@ -185,6 +185,17 @@ def create_server(app: Escanor, store: SessionStore, speech: Any | None, local_a
     def traces(limit: int = 40) -> JSONResponse:
         return JSONResponse(telemetry.get_store().recent_turns(max(1, min(limit, 200))))
 
+    @web.get("/api/traces/image")
+    def trace_image(path: str):
+        """A numbered screenshot from a look (Traces page). Only files in Escanor's screens folder.
+        Registered before /api/traces/{trace_id}, which would otherwise take "image" as an id."""
+        from .. import config
+        folder = (config.data_dir() / "screens").resolve()
+        target = Path(path).resolve()
+        if not target.is_relative_to(folder) or not target.is_file():
+            return JSONResponse({"error": "not a screenshot"}, status_code=404)
+        return FileResponse(target)
+
     @web.get("/api/traces/{trace_id}")
     def trace(trace_id: str) -> JSONResponse:
         store = telemetry.get_store()

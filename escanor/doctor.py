@@ -215,6 +215,9 @@ def _phone() -> list[Check]:
 
 
 def _accessibility() -> list[Check]:
+    from .macos import app
+    if app.app_path().exists():
+        return []      # the menubar runs inside Escanor.app: its own permission rows say it
     try:
         from .selection import accessibility_trusted
         trusted = accessibility_trusted()
@@ -222,6 +225,48 @@ def _accessibility() -> list[Check]:
         return []
     return [Check(OK if trusted else WARN, "Accessibility",
                   "granted (one-key explain)" if trusted else "not granted: ⌃⌥E explains the clipboard instead")]
+
+
+def _desktop_permissions(settings: dict) -> list[Check]:
+    """Escanor.app's macOS permissions (the app holds them: desktop-agent D7)."""
+    if not settings.get("desktop", {}).get("enabled", True):
+        return []
+    from .macos import app, permissions
+    if not app.app_path().exists():
+        return [Check(WARN, "Escanor.app", "not installed: `escanor app install` (needed for screen, camera, actions)")]
+    states = permissions.app_status()
+    if not states:
+        return [Check(WARN, "Escanor.app permissions", "couldn't ask the app; see ~/.escanor/logs/escanor-app.log")]
+    out = []
+    for name in ("screen", "accessibility", "camera", "microphone"):
+        state = states.get(name, "unknown")
+        out.append(Check(OK if state == "granted" else WARN, f"permission: {name}",
+                         state + ("" if state == "granted" else " — run `escanor app permissions`")))
+    return out
+
+
+def vision_checks(settings: dict, build: Callable) -> list[Check]:
+    """Each vision role's model really sees: one small picture, one question."""
+    from . import vision
+    image = Path(__file__).parent / "server" / "static" / "icon-192.png"
+    out, seen = [], {}
+    for role in ("screen_model", "camera_model"):
+        name = settings["vision"][role]
+        if name in seen:
+            out.append(Check(seen[name].status, f"vision {role}", f"{name}: same as above"))
+            continue
+        try:
+            model, spec = vision.build(settings, role, lambda n, s: build(n))
+            started = time.monotonic()
+            answer = vision.ask(model, "Answer in one or two words.", "What is drawn in this picture?", [str(image)])
+            ok = any(word in answer.lower() for word in ("sun", "star", "circle", "light", "flower"))
+            check = Check(OK if ok else WARN, f"vision {role}",
+                          f"{spec}: {answer[:40]!r} in {time.monotonic() - started:.1f}s" + ("" if ok else " (unexpected)"))
+        except (ValueError, RuntimeError) as e:
+            check = Check(FAIL, f"vision {role}", f"{name}: {_short(e, 100)}")
+        seen[name] = check
+        out.append(check)
+    return out
 
 
 def _brain(settings: dict) -> list[Check]:
@@ -236,10 +281,12 @@ def _brain(settings: dict) -> list[Check]:
 def run(settings: dict, build: Callable, models: bool = True, echo: Callable[[str], None] = print) -> int:
     sections = [
         ("Setup", lambda: _keys() + _voices(settings) + _mic() + _brain(settings)),
-        ("Running", lambda: _server(settings) + _music(settings) + _phone() + _accessibility()),
+        ("Running", lambda: _server(settings) + _music(settings) + _phone() + _accessibility()
+         + _desktop_permissions(settings)),
     ]
     if models:
         sections.append(("Models (live: one small request per check)", lambda: _models(settings, build)))
+        sections.append(("Vision (live: one picture per role)", lambda: vision_checks(settings, build)))
     failed = 0
     for title, collect in sections:
         echo(title)

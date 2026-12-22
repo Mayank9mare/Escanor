@@ -219,10 +219,14 @@ def install_assistant(escanor: Escanor) -> None:
     for tool in (*apple_tools(apple), SetTimerTool(timers), TimersListTool(timers), TimerCancelTool(timers),
                  BriefingTool(briefing)):
         escanor.agent.tools.add(tool)
-    if escanor.settings["assistant"].get("screen", True):
-        from .assistant.screen import LookAtScreenTool, Screen
-        screen = Screen(config.data_dir() / "screens")
-        escanor.agent.tools.add(LookAtScreenTool(screen, lambda: escanor.agent.model_spec))
+    if escanor.settings["desktop"].get("enabled", True):
+        from . import vision
+        from .desktop.observe import mac_observer
+        from .desktop.tools import ObserveScreenTool
+        observer = mac_observer(escanor.settings, config.data_dir() / "screens")
+        escanor.services["observer"] = observer
+        escanor.agent.tools.add(ObserveScreenTool(
+            observer, lambda: vision.build(escanor.settings, "screen_model", build_model)))
     escanor.services.update(apple=apple, timers=timers, briefing=briefing)
     if escanor.settings["proactive"]["enabled"]:
         install_proactive(escanor, apple, timers)

@@ -384,6 +384,14 @@ def record_span(
 
 # ---------- turns and their spans (Escanor) ----------
 
+import contextvars
+
+# The trace of the turn whose tool is running: set by the agent around each tool
+# call, so a tool (observe_screen) can record its own spans and attribute its own
+# model calls without every tool taking a trace argument. asyncio.to_thread copies
+# the context, so it reaches tools running on worker threads too.
+current_trace: contextvars.ContextVar[str | None] = contextvars.ContextVar("escanor_trace", default=None)
+
 def record_event(trace_id: str | None, kind: str, name: str, duration_ms: float = 0.0, status: str = "ok",
                  detail: dict | None = None, started: float | None = None) -> None:
     """Record a span that already happened. `started` is a time.time();

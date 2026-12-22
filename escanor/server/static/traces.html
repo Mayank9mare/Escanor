@@ -11,7 +11,7 @@
     :root {
       --bg: #0b0503; --bg-2: #160806; --panel: rgb(30 12 6 / 0.72); --line: rgb(255 176 0 / 0.2);
       --text: #fff1d6; --muted: #b08a63; --accent: #ffb000; --accent-2: #ff6a13; --danger: #ff4d5e;
-      --model: #ffb000; --tool: #4fc3f7; --stt: #b39ddb; --tts: #81c784; --failover: #ff4d5e; --compaction: #ff8a65;
+      --model: #ffb000; --tool: #4fc3f7; --stt: #b39ddb; --tts: #81c784; --failover: #ff4d5e; --compaction: #ff8a65; --screen: #e040fb;
       color-scheme: dark;
     }
     * { box-sizing: border-box; }
@@ -53,6 +53,8 @@
     .bar.slow { box-shadow: 0 0 10px var(--accent-2); }
     .row .info { grid-column: 2 / -1; color: var(--muted); font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: -2px; }
     .status { color: var(--danger); }
+    .shot { grid-column: 2 / -1; display: block; margin: 4px 0 8px; }
+    .shot img { max-width: 100%; border: 1px solid var(--line); border-radius: 4px; }
     .empty { padding: 24px 12px; color: var(--muted); }
     .legend { display: flex; gap: 12px; flex-wrap: wrap; font-size: 11px; color: var(--muted); margin-top: 14px; }
     .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 4px; vertical-align: -1px; }

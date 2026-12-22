@@ -145,3 +145,17 @@ def test_traces_api_is_local_only(store):
     phone, _, _ = _client(store, [], base_url="https://mac.tail1234.ts.net")
     phone.cookies.set(remote.COOKIE, token)
     assert phone.get("/api/traces").status_code == 403 and phone.get("/traces").status_code == 403
+
+
+def test_trace_images_only_from_the_screens_folder(store, tmp_path):
+    from escanor import config
+    from tests.test_server import _client
+    screens = config.data_dir() / "screens"
+    screens.mkdir(parents=True, exist_ok=True)
+    (screens / "look.jpg").write_bytes(b"\xff\xd8jpeg")
+    (tmp_path / "secret.txt").write_text("no")
+    client, _, _ = _client(store, [])
+    assert client.get("/api/traces/image", params={"path": str(screens / "look.jpg")}).status_code == 200
+    assert client.get("/api/traces/image", params={"path": str(tmp_path / "secret.txt")}).status_code == 404
+    assert client.get("/api/traces/image", params={"path": str(screens / ".." / ".." / "config.toml")}).status_code == 404
+    assert client.get("/api/traces/image", params={"path": str(screens / "look.jpg")}).content == b"\xff\xd8jpeg"

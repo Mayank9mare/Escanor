@@ -1,7 +1,12 @@
 """
 models/images.py
 
-Images in the conversation (today: screenshots from look_at_screen).
+Images in requests: screenshots, camera photos.
+
+Two places a message can carry image files ("images": [paths]):
+- a tool result: the chat model looks at what a tool returned
+- a user message: a vision request (vision.py) -- the screen or camera
+  model gets the picture with its question
 
 A tool result can carry image files (ToolResult.data["images"]); the
 session stores their paths on the tool message, and each provider loads

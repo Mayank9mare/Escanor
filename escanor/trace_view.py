@@ -67,6 +67,10 @@ def _detail(item: dict) -> str:
         return f"{tokens(d.get('tokens_before'))} → {tokens(d.get('tokens_after'))} tokens"
     if item["kind"] == "failover":
         return (d.get("reason") or "")[:90]
+    if item["kind"] == "screen":
+        bits = [d.get("app") or d.get("front"), f"{d['elements']} elements" if "elements" in d else "", d.get("size"),
+                d.get("reason"), d.get("image")]
+        return " · ".join(str(b) for b in bits if b)
     if item["kind"] in ("tts", "stt"):
         return f"{d.get('chars', '?')} chars"
     return ""

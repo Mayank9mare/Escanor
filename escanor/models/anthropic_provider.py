@@ -121,7 +121,13 @@ class AnthropicModel(Model):
                 continue  # sent separately, via the `system` kwarg
 
             if role == "user":
-                claude_messages.append({"role": "user", "content": m["content"]})
+                images = [load_image(path) for path in m.get("images") or []]
+                if any(images):   # a vision request (vision.py): pictures first, then the question
+                    blocks = [{"type": "image", "source": {"type": "base64", "media_type": i[0], "data": i[1]}}
+                              for i in images if i]
+                    claude_messages.append({"role": "user", "content": [*blocks, {"type": "text", "text": m["content"]}]})
+                else:
+                    claude_messages.append({"role": "user", "content": m["content"]})
 
             elif role == "assistant":
                 raw = m.get("raw")

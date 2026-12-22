@@ -4,7 +4,7 @@ Escanor sees your screen and acts on it, sees you through the webcam, and holds 
 Inspired by [Dive Makeup](https://github.com/web-casa/divemakeup) (an open-source take on OpenAI's Skydive):
 point at things on screen while talking you through, or do the task itself.
 
-**Status:** plan, awaiting approval · **Date:** 2026-12-22 · Living docs: [decision.md](decision.md) ·
+**Status:** Phase 0 ✓ · Phase 1 ✓ (2026-12-22) · next: Phase 2 (pointing) · **Date:** 2026-12-22 · Living docs: [decision.md](decision.md) ·
 [flow.md](flow.md) · [review.md](review.md) · [bugs.md](bugs.md)
 
 ## What you asked for
@@ -97,7 +97,8 @@ Prove each risky piece on this Mac before building on it. Results go into decisi
 | 1.5 | `observe_screen` tool: marked screenshot + element list to the vision model; screen text fenced as untrusted. Replaces today's `look_at_screen`. | desktop/tools.py |
 
 **Gate:** "what's on my screen?" and "where's the export button?" answered right on 5 real apps; tests on recorded
-Accessibility trees.
+Accessibility trees. **Passed 2026-12-22:** Calendar ("Today" [1], "Week" [4]), Finder ("Search" [15]), Reminders
+("Add Reminder" [87]), System Settings (Row "Wi‑Fi" [4]), Notes ("New Note" [3]); local steps ≈1 s, Gemini 5–9 s.
 
 ### Phase 2: pointing (guide mode)
 

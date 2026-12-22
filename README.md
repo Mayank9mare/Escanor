@@ -99,6 +99,28 @@ Long conversations stay quick: past about 5,000 tokens, older turns are summed u
 in full (`[agent] compact_after_tokens`, 0 = off); the HUD still shows everything. If a spoken answer hasn't started
 after 12 seconds, Escanor says he'll tell you when it's ready and you can carry on (`[voice] defer_after_seconds`).
 
+## Eyes on your screen
+
+Escanor can look at your screen: "what's on my screen?", "where's the export button?", "what does this error say?".
+He reads the front app's buttons and fields (macOS Accessibility, or on-screen text recognition for apps that expose
+none), numbers them on a screenshot, and the screen model (`[vision] screen_model`, Gemini by default, switchable)
+answers, pointing at things by number. He doesn't look while the screen is locked, a password field is active, a password
+manager or login prompt is showing, or an app on `[desktop] private_apps` is in front.
+
+He needs his own Mac app for the permissions:
+
+```bash
+uv pip install -e ".[desktop]"
+escanor app install          # ~/Applications/Escanor.app
+escanor app permissions      # Screen Recording, Accessibility, Camera, Microphone: as "Escanor"
+open -a Escanor              # the menubar (and server) now run inside the app
+escanor screen "where is the search field?"   # a quick test from the terminal
+```
+
+Each look is traced: `escanor trace` shows the steps, and the Traces page shows the numbered screenshot he saw.
+Clicking and typing for you (full auto), pointing, and the camera are the next phases
+([plan](docs/desktop-agent/PLAN.md)).
+
 ## Traces
 
 Every turn is a trace, kept in `~/.escanor/telemetry.db`: each model call (with tokens), tool, failover, compaction,
@@ -250,6 +272,8 @@ Ctrl-C stops a reply mid-way. `escanor --continue` resumes the last conversation
 | `escanor brain reindex\|stats\|backup` | rebuild the search index, show size, commit notes to git |
 | `escanor service install\|uninstall\|status` | start the web UI at login (launchd) |
 | `escanor menubar` | the sun in the menu bar, with the global hotkeys |
+| `escanor app install\|permissions\|status` | Escanor.app, which holds the screen, camera and accessibility permissions |
+| `escanor screen "question"` | one look at the screen and an answer (runs inside Escanor.app) |
 | `escanor trace [id] [--slow]` | recent turns, or one turn as a timeline: where its seconds went |
 | `escanor doctor [--no-models]` | check keys, voices, mic, server, and every model you have a key for (live) |
 | `escanor mcp trust <server>` | accept a connector whose tools changed (they're blocked until you do) |

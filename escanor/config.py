@@ -130,7 +130,6 @@ DEFAULTS: dict[str, Any] = {
     "assistant": {
         "enabled": True,      # Apple Reminders/Calendar, Mac actions, timers, briefing
         "city": "",           # for the weather in the morning briefing, e.g. "Bengaluru"
-        "screen": True,       # look_at_screen: screenshot -> model (asks first each time)
         "news_region": "IN:en",  # Google News edition, country:language (e.g. "US:en", "IN:hi")
         # Apple Shortcuts that run without asking ("Focus On", "Lights Off"); all others ask first.
         "shortcuts_allowed": [],
@@ -170,6 +169,21 @@ DEFAULTS: dict[str, Any] = {
         "talk": "ctrl+option+space",     # hold, speak, let go
         "explain": "ctrl+option+e",      # explain the selected text (or Finder file)
         "explain_aloud": False,          # also speak the explanation, not just show it
+    },
+    "vision": {
+        # Models that look (vision.py): any alias or provider:model-id that takes images.
+        "screen_model": "gemini",
+        "camera_model": "gemini",
+        "live_model": "gemini:gemini-3.1-flash-live-preview",
+    },
+    "desktop": {
+        # Escanor's eyes and hands on this Mac (desktop/). Needs Escanor.app's permissions:
+        # `escanor app install` then `escanor app permissions`.
+        "enabled": True,
+        "mode": "auto",            # auto: acts without asking · approve: asks first · guide: only points
+        "private_apps": [],        # bundle ids or app names Escanor never looks at, e.g. ["Signal", "com.apple.MobileSMS"]
+        "max_elements": 150,       # buttons/fields listed per look (the model picks by number)
+        "keep_screens_days": 7,    # numbered screenshots kept for traces
     },
     "telemetry": {
         # Traces stay in ~/.escanor/telemetry.db (`escanor trace`, the HUD's Traces page).

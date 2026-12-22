@@ -3,7 +3,7 @@
 "use strict";
 
 const $ = (id) => document.getElementById(id);
-const KINDS = ["model", "tool", "stt", "tts", "failover", "compaction"];
+const KINDS = ["model", "tool", "screen", "stt", "tts", "failover", "compaction"];
 let selected = null;
 
 const esc = (text) => String(text ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -38,6 +38,7 @@ function info(item) {
   if (item.kind === "tool") return [d.arguments, d.output].filter(Boolean).join(" · ");
   if (item.kind === "compaction") return `${toks(d.tokens_before)} → ${toks(d.tokens_after)} tokens`;
   if (item.kind === "failover") return d.reason || "";
+  if (item.kind === "screen") return [d.app || d.front, d.elements != null ? `${d.elements} elements` : "", d.size, d.reason].filter(Boolean).join(" · ");
   return d.chars ? `${d.chars} chars` : "";
 }
 
@@ -56,7 +57,8 @@ async function show(id) {
     const text = info(i);
     return `<div class="row"><span class="kind">+${secs(offset)} ${esc(i.kind)}</span><span class="name" title="${esc(i.name)}">${esc(i.name)}${status}</span>
       <span class="track"><span class="bar${i.duration_ms >= 5000 ? " slow" : ""}" style="left:${left}%;width:${width}%;background:var(--${KINDS.includes(i.kind) ? i.kind : "accent"})"></span></span>
-      <span class="ms">${secs(i.duration_ms)}</span>${text ? `<span class="info" title="${esc(text)}">${esc(text)}</span>` : ""}</div>`;
+      <span class="ms">${secs(i.duration_ms)}</span>${text ? `<span class="info" title="${esc(text)}">${esc(text)}</span>` : ""}
+      ${i.detail && i.detail.image ? `<a class="shot" href="/api/traces/image?path=${encodeURIComponent(i.detail.image)}" target="_blank" rel="noopener"><img src="/api/traces/image?path=${encodeURIComponent(i.detail.image)}" alt="What Escanor saw (numbered screenshot)" loading="lazy"></a>` : ""}</div>`;
   }).join("");
   $("detail").innerHTML = `
     <p class="said">“${esc(t.text)}”</p>

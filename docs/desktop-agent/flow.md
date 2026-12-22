@@ -1,20 +1,38 @@
 # Desktop agent: flow
 
-Where it starts, what calls what, how it ends. **Planned**, not built yet: see [PLAN.md](PLAN.md). Last synced: plan.
+Where it starts, what calls what, how it ends. Built: Phase 1 (seeing). Planned: the rest ([PLAN.md](PLAN.md)).
+Last synced: Phase 1, 2026-12-22.
 
-## Entrypoints (planned)
+## Entrypoints
 
-| # | Trigger | Path |
-|---|---|---|
-| A1 | "what's on my screen?" | `observe_screen` → capture → Accessibility tree → marks → screen_model |
-| A2 | "show me how to …" | guide loop: observe → `point_at` → overlay (menubar via `/ws/sensors`) → wait for your click → observe |
-| A3 | "do … for me" | task loop: observe → propose 1–4 actions → hard floors → execute → verify → repeat |
-| A4 | "what am I holding?" | `look_at_camera` → menubar still photo → camera_model |
-| A5 | you sit down / walk away | menubar presence (Vision) → `/ws/sensors` event → proactive greet / pause |
-| A6 | thumbs-up / open palm / wave | menubar gestures (Vision) → event → confirm yes / stop / wake |
-| A7 | "let's video chat" | Gemini Live session: mic + camera frames in → text → Piper (Escanor's voice) |
+| # | Trigger | Path | Status |
+|---|---|---|---|
+| A1 | "what's on my screen?" / "where's the X?" | agent → `observe_screen` ([desktop/tools.py](../../escanor/desktop/tools.py)) → [Observer.observe](../../escanor/desktop/observe.py) → screen model ([vision.py](../../escanor/vision.py)) | **built** |
+| A1b | `escanor screen "question"` | relaunches inside Escanor.app (`--here`) → same tool, traced as source `screen-cli` | **built** |
+| A2 | "show me how to …" | guide loop: observe → `point_at` → overlay | planned (Phase 2) |
+| A3 | "do … for me" | task loop: observe → propose → floors → act → verify | planned (Phase 3) |
+| A4–A6 | camera: look, presence, gestures | menubar camera → `/ws/sensors` | planned (Phase 4) |
+| A7 | "let's video chat" | Gemini Live, transcript → Piper | planned (Phase 5) |
 
-## Exits (planned)
+## One look (A1), step by step — each step is a span in the turn's trace
 
-Task done · step budget reached · stopped (hotkey, voice, palm, your own input) · a hard floor refused · asks before
-an external action · a privacy floor paused capture.
+```
+observe_screen(question)
+  ├─ privacy check      privacy.read_state → pause_reason        → Paused("1Password is in front") ends here
+  ├─ capture            capture.capture (ScreenCaptureKit, Escanor's windows excluded by id; screencapture fallback)
+  ├─ accessibility      ax.read_front: batched attributes, breadth-first, controls before list rows, ≤150, 3 s budget
+  ├─ text recognition   ocr.read_text, only when fewer than 5 elements (Apple Vision, on the Mac)
+  ├─ marks              marks.draw → ~/.escanor/screens/<time>-<n>.jpg (span keeps the path; Traces page shows it)
+  └─ model              screen model (traced copy, component "screen"): numbered image + element list + question
+                        busy (503/429) → one retry → "the screen model didn't answer" (never blamed on permissions)
+→ "Looked at the screen (look-3, via gemini:…): Notes — …" + answer + the cited elements, fenced as untrusted
+```
+
+## Exits
+
+Answer · paused by a privacy floor · screen model unavailable · capture/AX failure (permissions: `escanor app permissions`).
+
+## Process layout
+
+Escanor.app (launcher, holds the permissions) → `python -m escanor menubar` → `python -m escanor serve`. A server started
+from a terminal has the terminal's permissions, not Escanor's.

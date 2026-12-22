@@ -358,6 +358,44 @@ def _print_qr(link: str) -> None:
     qr.print_ascii(invert=True)
 
 
+def screen_command(args) -> int:
+    """`escanor screen`: one look + answer, run inside Escanor.app (its permissions), traced like a turn."""
+    import time
+    from .macos import app as mac_app
+    result_file = config.data_dir() / "logs" / "screen-result.txt"
+    question = " ".join(args.question)
+    if not args.here:
+        result_file.unlink(missing_ok=True)
+        mac_app.run_in_app(["screen", "--here", "--delay", str(args.delay), *args.question])
+        print(result_file.read_text() if result_file.exists() else "No result; see ~/.escanor/logs/escanor-app.log")
+        return 0
+    from . import telemetry, vision
+    from .desktop.observe import mac_observer
+    from .desktop.tools import ObserveScreenTool
+    if args.delay:
+        time.sleep(args.delay)
+    settings = config.load_settings()
+    trace = telemetry.new_trace_id()
+    tool = ObserveScreenTool(mac_observer(settings, config.data_dir() / "screens"),
+                             lambda: vision.build(settings, "screen_model", build_model))
+    started = time.monotonic()
+    token = telemetry.current_trace.set(trace)
+    try:
+        result = tool.run(question=question)
+    finally:
+        telemetry.current_trace.reset(token)
+    calls = [i for i in telemetry.get_store().timeline(trace) if i["kind"] == "model"]
+    telemetry.record_turn({"trace_id": trace, "started_at": telemetry._iso(time.time() - (time.monotonic() - started)),
+                           "source": "screen-cli", "model": settings["vision"]["screen_model"], "text": question[:300],
+                           "input_tokens": sum(c["detail"].get("in") or 0 for c in calls),
+                           "output_tokens": sum(c["detail"].get("out") or 0 for c in calls),
+                           "duration_ms": (time.monotonic() - started) * 1000, "steps": 1, "tools": 1,
+                           "outcome": "stop" if result.ok else "error", "error": None if result.ok else result.output[:300]})
+    result_file.parent.mkdir(parents=True, exist_ok=True)
+    result_file.write_text(f"{result.output}\n\n(trace {trace}: escanor trace {trace[:8]})\n")
+    return 0 if result.ok else 1
+
+
 def pair_command(settings: dict, rotate: bool = False, off: bool = False) -> int:
     import subprocess
     from .server import remote
@@ -429,7 +467,11 @@ def main(argv: list[str] | None = None) -> int:
     pair_group.add_argument("--rotate", action="store_true", help="new link; unpairs every device")
     pair_group.add_argument("--off", action="store_true", help="turn phone access off")
     app_cmd = sub.add_parser("app", help="Escanor.app: the Mac app that holds screen, camera and accessibility permissions")
-    app_cmd.add_argument("action", choices=["install", "permissions", "status", "_grant"])
+    app_cmd.add_argument("action", choices=["install", "permissions", "status", "_grant", "_status"])
+    screen_cmd = sub.add_parser("screen", help="look at the screen and answer a question (runs inside Escanor.app)")
+    screen_cmd.add_argument("question", nargs="*", help="e.g. where is the export button?")
+    screen_cmd.add_argument("--delay", type=float, default=0.0, help="seconds to wait first (switch to the app to look at)")
+    screen_cmd.add_argument("--here", action="store_true", help=argparse.SUPPRESS)
     trace_cmd = sub.add_parser("trace", help="recent turns, or one turn as a timeline (where the seconds went)")
     trace_cmd.add_argument("id", nargs="?", help="a turn id (any unique prefix)")
     trace_cmd.add_argument("-n", type=int, default=20, help="how many turns to list (default 20)")
@@ -445,12 +487,18 @@ def main(argv: list[str] | None = None) -> int:
 
     config.load_dotenv()
     config.load_dotenv(config.data_dir() / ".env")
+    if args.command == "screen":
+        return screen_command(args)
     if args.command == "app":  # no model needed
         from .macos import app as mac_app, permissions
         if args.action == "install":
             print(mac_app.install())
         elif args.action == "_grant":          # runs inside Escanor.app
             return permissions.request_and_report()
+        elif args.action == "_status":         # runs inside Escanor.app: report, no prompts
+            report = permissions.report_path()
+            report.parent.mkdir(parents=True, exist_ok=True)
+            report.write_text(json.dumps(permissions.status(), indent=2) + "\n")
         elif args.action == "permissions":
             report = permissions.report_path()
             report.unlink(missing_ok=True)
@@ -458,8 +506,8 @@ def main(argv: list[str] | None = None) -> int:
             mac_app.run_in_app(["app", "_grant"])
             print(report.read_text() if report.exists() else "No answer recorded; see ~/.escanor/logs/escanor-app.log")
         else:
-            for name, state in permissions.status().items():
-                print(f"  {name:<14} {state}   (as seen from this terminal, not from Escanor.app)")
+            for name, state in permissions.app_status().items():
+                print(f"  {name:<14} {state}")
         return 0
     if args.command == "trace":  # reads telemetry only
         from .trace_view import main as show_trace

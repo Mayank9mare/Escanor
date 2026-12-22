@@ -336,7 +336,11 @@ class Agent:
                 yield ToolStarted(call)
                 with telemetry.span(trace, "tool", call.name) as detail:
                     detail["arguments"] = json.dumps(call.arguments, ensure_ascii=False)[:200]
-                    result = await self.gate.dispatch(call, self.tools, confirmer, session)
+                    token = telemetry.current_trace.set(trace)
+                    try:
+                        result = await self.gate.dispatch(call, self.tools, confirmer, session)
+                    finally:
+                        telemetry.current_trace.reset(token)
                     detail["status"] = "ok" if result.ok else ("declined" if result.output == DECLINED else "failed")
                     if not result.ok:
                         detail["output"] = result.output[:200]

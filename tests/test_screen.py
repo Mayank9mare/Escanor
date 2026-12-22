@@ -1,53 +1,12 @@
-import subprocess
-from datetime import datetime, timedelta
-import pytest
-from escanor.assistant.screen import LookAtScreenTool, Screen
+"""Images in requests: tool-result images per provider, and vision requests (user messages with images)."""
 from escanor.models.anthropic_provider import AnthropicModel
 from escanor.models.base import ModelResponse, ToolCall
 from escanor.models.images import FOLLOW_UP_TEXT, MISSING_TEXT
 from escanor.models.ollama_provider import OllamaModel
 from escanor.models.openai_provider import OpenAIModel
-from escanor.tools.base import EXTERNAL, ToolResult
+from escanor.tools.base import ToolResult
 
 JPEG = b"\xff\xd8\xff\xe0fake-jpeg"
-
-
-def fake_runner(fail=False):
-    calls = []
-
-    def run(command):
-        calls.append(command)
-        if command[0] == "screencapture" and not fail:
-            with open(command[-1], "wb") as f:
-                f.write(JPEG)
-        return subprocess.CompletedProcess(command, 1 if fail else 0, "", "not permitted" if fail else "")
-    return run, calls
-
-
-def test_capture_shrinks_and_keeps_newest(tmp_path):
-    run, calls = fake_runner()
-    times = iter(datetime(2026, 10, 18, 10, 0) + timedelta(seconds=i) for i in range(10))
-    folder = tmp_path / "screens"
-    screen = Screen(folder, keep=2, run=run, now=lambda: next(times))
-    paths = [screen.capture() for _ in range(3)]
-    assert calls[0][:2] == ["screencapture", "-x"] and calls[1][:2] == ["sips", "-Z"]
-    assert sorted(p.name for p in folder.iterdir()) == [paths[1].name, paths[2].name]
-
-
-def test_capture_explains_missing_permission(tmp_path):
-    run, _ = fake_runner(fail=True)
-    with pytest.raises(RuntimeError, match="Screen Recording"):
-        Screen(tmp_path, run=run).capture()
-
-
-def test_tool_asks_first_attaches_image_and_names_the_model(tmp_path):
-    run, _ = fake_runner()
-    tool = LookAtScreenTool(Screen(tmp_path, run=run), lambda: "gemini:gemini-3.5-flash-lite")
-    assert tool.side_effect == EXTERNAL and tool.untrusted_output
-    assert tool.describe_call({}) == "capture your screen and send it to gemini:gemini-3.5-flash-lite"
-    result = tool.run()
-    assert result.ok and len(result.data["images"]) == 1
-    assert LookAtScreenTool(Screen(tmp_path, run=fake_runner(fail=True)[0])).run().ok is False
 
 
 def _history(tmp_path, store):
@@ -100,3 +59,15 @@ def test_ollama_gets_images_on_user_message(tmp_path, store):
     session, _ = _history(tmp_path, store)
     out = OllamaModel._to_ollama_messages(session.messages)
     assert out[3]["role"] == "user" and out[3]["images"] and out[3]["content"] == FOLLOW_UP_TEXT
+
+
+def test_vision_request_carries_images_for_every_provider(tmp_path):
+    image = tmp_path / "shot.jpg"
+    image.write_bytes(JPEG)
+    message = [{"role": "user", "content": "what is this?", "images": [str(image)]}]
+    openai = OpenAIModel._to_openai_messages(message)[0]["content"]
+    assert openai[0] == {"type": "text", "text": "what is this?"} and openai[1]["image_url"]["url"].startswith("data:image/jpeg")
+    claude = AnthropicModel("claude-haiku-5-5", api_key="k")._to_claude_messages(message)[0]["content"]
+    assert claude[0]["type"] == "image" and claude[1] == {"type": "text", "text": "what is this?"}
+    ollama = OllamaModel._to_ollama_messages(message)[0]
+    assert ollama["content"] == "what is this?" and len(ollama["images"]) == 1

@@ -27,7 +27,7 @@ EventSink = Callable[[Event], Awaitable[None] | None]
 
 # Tools that go out to the web or read documents: seconds of silence, so
 # Escanor says it's working (once a turn) instead of going quiet.
-SLOW_TOOLS = {"web_search", "web_fetch", "news_headlines", "research_ingest", "research_read", "look_at_screen"}
+SLOW_TOOLS = {"web_search", "web_fetch", "news_headlines", "research_ingest", "research_read", "observe_screen"}
 
 _YES = re.compile(r"\b(yes|yeah|yep|yup|sure|ok|okay|go ahead|do it|confirm|please do|affirmative)\b", re.I)
 _NO = re.compile(r"\b(no|nope|don't|do not|cancel|stop|never mind|nevermind|negative)\b", re.I)
