@@ -56,7 +56,7 @@ screenshot let the model choose by id. Dive Makeup's design arrives at the same 
 
 ## D4. Presence and gestures with Apple's Vision framework, on the Mac
 
-**Status:** Proposed: confirmed by spike 0.7
+**Status:** Accepted for presence (spike 0.7, 2026-12-22); gestures still Proposed until the Phase 4 desk test
 
 Face rectangles and hand pose are built into macOS: no model download, no frames leave the Mac, low CPU at 1–2 fps.
 **Rejected:** MediaPipe/OpenCV (large dependencies); sending frames to a cloud model (privacy and quota for an
@@ -125,6 +125,6 @@ four permissions were granted on 2026-12-22.
 | 0.4 Accessibility trees | ✓ native apps; ✓ Electron after `AXManualAccessibility`; Chrome/VS Code still to test with a window open |
 | 0.5 grounding | ✓ 10/10 with screenshot + list (D3) |
 | 0.6 input | ✓ CGEvent typed "Hello from Escanor 123" into TextEdit, read back exactly |
-| 0.7 camera + Vision | **partial**: camera frames ✓ (BGRA 640×480), Vision runs at 20–90 ms a frame, ~42 % CPU at 8 fps (≈10 % at the planned 2 fps); **0 faces and 0 hands detected in 4 runs**, scene static: detection is unverified |
+| 0.7 camera + Vision | **presence ✓, gestures unverified.** Camera frames need BGRA (the default `2vuy` works too, but BGRA is asked for explicitly); Vision runs at 20–90 ms a frame, ~40 % CPU at 8 fps (≈10 % at the planned 2 fps). With the user in view: **a face in 73/74 frames** (the 4 earlier runs had no one in view and correctly found none). Hand pose found 0 hands; brightness stayed flat, so the hand was likely out of frame: verify in the Phase 4 desk test. |
 | 0.8 Gemini Live | ✓ with AUDIO + transcription (D5) |
 
