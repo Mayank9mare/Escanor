@@ -131,6 +131,10 @@ he just looked at, and stops the moment you press **⌃⌥Esc**, say "stop", or 
 `escanor eval --desktop` runs 3 real tasks and 5 trick tasks on practice pages in Safari (hands off for ~5 minutes);
 8/8 pass.
 
+**He narrates as he works.** Each step he says a few words ("Opening Safari.", "Adding milk to the list."),
+shown in the status pill too and recorded in the trace (`narrate` steps). Replies and confirmations always speak over
+it; a stale line is skipped rather than queued. Off with `[desktop] narrate = false`.
+
 **The camera.** "What am I holding?" opens a small camera window (bottom-right, draggable, mirrored) with a
 3-2-1 countdown so you can hold the thing up, takes one photo, and the camera model (`[vision] camera_model`) answers.
 The window also shows during a live video chat, and the HUD's **Camera** button (or the menubar's **Show camera**)

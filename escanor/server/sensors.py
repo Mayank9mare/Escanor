@@ -109,7 +109,13 @@ class SensorHub:
         import time
         if self.talk_photo and time.monotonic() - self.talk_photo[1] <= max_age:
             path, self.talk_photo = self.talk_photo[0], None      # use it once
-            return path
+            from pathlib import Path
+            kept = Path(path).with_name(Path(path).name.replace("talk-", "photo-", 1))
+            try:
+                Path(path).rename(kept)          # looked at: keep it like any photo (its trace shows it)
+                return str(kept)
+            except OSError:
+                return path
         return None
 
     def photo_result(self, message: dict) -> None:

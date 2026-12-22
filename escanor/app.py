@@ -242,7 +242,9 @@ def install_assistant(escanor: Escanor) -> None:
             planner, _ = vision.build(settings, "screen_model", build_model)
             return DesktopTask(observer, Executor(), Floors(escanor.settings["desktop"].get("floors")), planner,
                                live_target, sensors, max_steps=int(escanor.settings["desktop"].get("max_steps", 15)),
-                               front_bundle=lambda: frontmost().bundle)
+                               front_bundle=lambda: frontmost().bundle,
+                               narrate=escanor.services.get("narrate")
+                               if escanor.settings["desktop"].get("narrate", True) else None)
         escanor.agent.tools.add(UseComputerTool(make_desktop_task, escanor.settings, escanor.services))
         escanor.agent.tools.add(SetDesktopModeTool())
         if escanor.settings["camera"].get("enabled", True):

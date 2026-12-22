@@ -213,3 +213,26 @@ def test_done_before_any_action_must_be_confirmed(tmp_path):
     assert outcome.status == "done" and t.executor.log and "no action has been taken yet" in t.planner.seen[1]
     t = task(tmp_path, [premature, premature])
     assert t.run("is dark mode on?").status == "done" and t.executor.log == []     # confirmed: nothing to do
+
+
+def test_narrates_each_new_step_once_and_traces_it(tmp_path):
+    said = []
+    t = task(tmp_path, [{"thought": "a", "narrate": "Clicking   Today.\n", "actions": [{"do": "click", "element": 0}]},
+                        {"thought": "d", "narrate": "Never said", "actions": [], "done": True, "say": "Done."}])
+    t.narrate = said.append
+    token = telemetry.current_trace.set("narr1")
+    try:
+        assert t.run("go to today").status == "done"
+    finally:
+        telemetry.current_trace.reset(token)
+    t._say("narr1", "clicking today.")          # the same words again: not repeated
+    assert said == ["Clicking Today."]          # tidied; the done step is silent
+    spans = [i["name"] for i in telemetry.get_store().timeline("narr1") if i["kind"] == "narrate"]
+    assert spans == said
+
+
+def test_a_broken_speaker_never_breaks_the_task(tmp_path):
+    t = task(tmp_path, [{"thought": "a", "narrate": "Clicking.", "actions": [{"do": "click", "element": 0}]},
+                        {"thought": "b", "actions": [], "done": True, "say": "Done."}])
+    t.narrate = lambda text: 1 / 0
+    assert t.run("x").status == "done"

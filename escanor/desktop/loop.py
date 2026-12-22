@@ -33,7 +33,8 @@ PLANNER = """\
 You operate the user's Mac for their assistant, Escanor, to finish ONE task the user gave. You see a screenshot with
 numbered magenta boxes and the list of those elements. Reply with JSON only, no prose:
 
-{"thought": "<one short sentence>", "actions": [<1 to 4 actions>], "done": false, "blocked": "", "say": ""}
+{"thought": "<one short sentence>", "narrate": "<a few words for the user>", "actions": [<1 to 4 actions>],
+ "done": false, "blocked": "", "say": ""}
 
 Actions (use element numbers from THIS look only):
   {"do": "click", "element": 12}                 also "button": "right", "double": true
@@ -54,7 +55,10 @@ Rules:
 - If you need something only the user can give (a password, a code, a payment, a choice you can't make), or you're
   stuck, set "blocked": "<what you need>" and "actions": [].
 - Never type passwords, card numbers or one-time codes.
-- If an action of yours is refused, don't try it (or a way around it) again: set "blocked" and say why."""
+- If an action of yours is refused, don't try it (or a way around it) again: set "blocked" and say why.
+- "narrate" is spoken aloud while you work: 3 to 8 plain words in the first person about what you're doing now,
+  e.g. "Opening Safari.", "Typing milk into the list.", "Finding the dark theme switch." Never read out passwords,
+  codes or anything private from the screen. Leave it "" when done or blocked, or when it's the same as before."""
 
 
 @dataclass
@@ -95,15 +99,31 @@ def parse_plan(text: str) -> dict:
 class DesktopTask:
     def __init__(self, observer: Observer, executor: Executor, floors: Floors, planner: Model,
                  live_target: Callable[..., Target], sensors=None, max_steps: int = 15,
-                 front_bundle: Callable[[], str] | None = None):
+                 front_bundle: Callable[[], str] | None = None, narrate: Callable[[str], None] | None = None):
         self.observer, self.executor, self.floors = observer, executor, floors
         self.front_bundle = front_bundle
+        self.narrate = narrate           # speaks a few words as he works (server: services["narrate"])
+        self._narrated = ""
         self.planner, self.live_target, self.sensors = planner, live_target, sensors
         self.max_steps = max_steps
         self.stop_event = threading.Event()
 
     def stop(self) -> None:
         self.stop_event.set()
+
+    def _say(self, trace, text: str) -> None:
+        """Tell the user what's happening: the status pill, the speaker (if on) and the trace."""
+        text = " ".join(str(text or "").split())[:80]
+        if not text or text.lower() == self._narrated.lower():
+            return
+        self._narrated = text
+        self._overlay({"type": "status", "text": f"{text} · ⌃⌥Esc to stop"})
+        telemetry.record_event(trace, "narrate", text)
+        if self.narrate is not None:
+            try:
+                self.narrate(text)
+            except Exception:  # noqa: BLE001 -- narration must never break a task
+                pass
 
     def _overlay(self, message: dict) -> None:
         if self.sensors is not None:
@@ -156,6 +176,7 @@ class DesktopTask:
                 if not plan["actions"]:
                     notes = ["You returned no actions: act, or say done/blocked."]
                     continue
+                self._say(trace, plan.get("narrate") or "")
                 notes = []
                 for action in plan["actions"]:
                     if self.stop_event.is_set():

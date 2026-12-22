@@ -193,3 +193,19 @@ and before a requested photo with a 3-2-1 countdown (`[camera] photo_countdown`)
 smooth, no CPU, nothing leaves the process, and it's an Escanor window, so it's excluded from his screenshots. Live:
 "what am I holding?" → countdown → "a glass bottle filled with a dark liquid" (photo step 3.4 s).
 
+---
+
+## D15. Narration comes from the planner, spoken below replies
+
+**Status:** Accepted (2026-12-22, the user: "narrate tasks")
+
+The screen model already plans each step, so it also writes `narrate` (3–8 words): no extra model call, and the words
+match what's actually happening. Spoken at TIMER priority (replies and confirmations cut in); skipped if the previous
+line is still playing, so it never lags behind the screen; repeats are dropped. Every line is a `narrate` span in the
+trace. Rejected: fixed phrases from the action type ("Clicking element 12") — accurate but meaningless to a listener.
+
+## D16. Camera photos are kept 7 days; talk-key snapshots only until the next
+
+Snapshots taken as you let go of the talk key are deleted by the next one unless Escanor looked at it (then it becomes
+an ordinary photo, shown on its trace). Nothing in that folder is sent anywhere unless a look_at_camera call uses it.
+

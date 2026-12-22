@@ -38,6 +38,7 @@ class Camera:
         import objc
         from Foundation import NSObject
         self.folder = folder
+        self.keep_days = 7.0                             # photos older than this are deleted
         self.on_event = on_event
         self.presence = presence or Presence()
         self.gestures = gestures or Gestures()
@@ -133,7 +134,7 @@ class Camera:
         if self._photos and now >= self._photos[0][1]:
             request_id, _ = self._photos.pop(0)
             try:
-                path = self._save(pixels)
+                path = self._save(pixels, talk=request_id.startswith("talk-"))
                 self.on_event({"type": "photo_result", "id": request_id, "path": str(path)})
             except Exception as e:  # noqa: BLE001
                 self.on_event({"type": "photo_result", "id": request_id, "error": str(e)})
@@ -153,10 +154,17 @@ class Camera:
             except Exception:  # noqa: BLE001 -- one bad frame mustn't stop watching
                 pass
 
-    def _save(self, pixels) -> Path:
+    def _save(self, pixels, talk: bool = False) -> Path:
+        """A photo you asked for is kept `keep_days` (shown on its trace); the snapshot taken as you let go of the
+        talk key is only kept until the next one -- unless Escanor looked at it (sensors.recent_talk_photo)."""
         import Quartz
+        from .capture import prune
         self.folder.mkdir(parents=True, exist_ok=True)
-        path = self.folder / f"photo-{time.strftime('%Y%m%d-%H%M%S')}.jpg"
+        if talk:
+            for old in self.folder.glob("talk-*.jpg"):
+                old.unlink(missing_ok=True)
+        prune(self.folder, self.keep_days)
+        path = self.folder / f"{'talk' if talk else 'photo'}-{time.strftime('%Y%m%d-%H%M%S')}.jpg"
         image = Quartz.CIImage.imageWithCVPixelBuffer_(pixels)
         cg_image = Quartz.CIContext.contextWithOptions_(None).createCGImage_fromRect_(image, image.extent())
         url = Quartz.CFURLCreateWithFileSystemPath(None, str(path), Quartz.kCFURLPOSIXPathStyle, False)

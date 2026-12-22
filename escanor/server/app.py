@@ -166,6 +166,28 @@ def create_server(app: Escanor, store: SessionStore, speech: Any | None, local_a
     def schedule(message: dict) -> None:
         asyncio.get_running_loop().create_task(hub.broadcast_local(message))
 
+    # ---- narration while he works on the screen (desktop/loop.py, from a worker thread) ----
+    server_loop: dict = {}       # set by the first request (the access middleware below)
+
+    if local_audio is not None:
+        from ..voice.audio_out import TIMER
+        narrating: dict = {"last": None}
+
+        def narrate(text: str) -> None:
+            """Speak a few words below replies and confirmations; if the last one is still playing or
+            queued, this one is skipped -- he's moved on, and a backlog of old steps would only lag."""
+            loop = server_loop.get("loop") or sensors.loop
+            if loop is None or loop.is_closed():
+                return
+
+            def start() -> None:
+                last = narrating["last"]
+                if last is not None and not last.done():
+                    return
+                narrating["last"] = local_audio.say(text, TIMER)
+            loop.call_soon_threadsafe(start)
+        app.services["narrate"] = narrate
+
     if local_audio is not None:  # one speaker on the Mac: every local page sees it talk
         local_audio.on_speaking = lambda on: schedule({"type": "speaking", "on": on})
         local_audio.on_play = lambda wav: schedule({"type": "envelope", "step": STEP, "values": wav_envelope(wav)})
@@ -174,6 +196,7 @@ def create_server(app: Escanor, store: SessionStore, speech: Any | None, local_a
 
     @web.middleware("http")
     async def guard(request: Request, call_next):
+        server_loop.setdefault("loop", asyncio.get_running_loop())
         headers = request.headers
         local = remote.is_local(headers)
         if not local:
