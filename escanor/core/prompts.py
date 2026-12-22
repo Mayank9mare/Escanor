@@ -13,6 +13,7 @@ conversation: no clock time (the model calls get_time instead), only
 the date, which changes at most once a day.
 """
 from __future__ import annotations
+import re
 from datetime import date
 from typing import Callable
 from .session import Session
@@ -52,6 +53,19 @@ Section = Callable[[], str]
 CONTINUE = "(Carry on from the results above and answer my last request.)"
 
 
+_LEGACY = re.compile(r"\[used ([a-z_]+) \{.*?\} -> (.*?)\](?=\s|$|[A-Z(])", re.S | re.I)
+
+
+def _legacy_notes(message: dict) -> dict:
+    """Conversations saved before D-B22 hold "[used tool {json} -> result]" lines, which a model copied as text.
+    Sent as plain notes instead; the saved conversation is left as it is."""
+    content = message.get("content")
+    if message.get("role") != "assistant" or not isinstance(content, str) or "[used " not in content:
+        return message
+    return {**message, "content": _LEGACY.sub(lambda m: f"(Earlier I ran the {m.group(1)} tool. It returned: "
+                                                        f"{m.group(2).strip()})", content)}
+
+
 class PromptBuilder:
     def __init__(self, persona: str = PERSONA, sections: list[Section] | None = None,
                  today: Callable[[], date] = date.today):
@@ -74,7 +88,7 @@ class PromptBuilder:
         system = self.system_prompt(spoken)
         if summary:  # compacted (core/compaction.py): earlier turns arrive as this summary
             system += f"\n\nEarlier in this conversation (summarised):\n{summary}"
-        messages = [{"role": "system", "content": system}, *live]
+        messages = [{"role": "system", "content": system}, *(_legacy_notes(m) for m in live)]
         if live and live[-1]["role"] == "assistant":
             # After a mid-turn switch to another provider, the tool calls so far are
             # folded into assistant text, so the request would end on the model's own

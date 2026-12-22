@@ -60,7 +60,7 @@ def test_should_collapse_other_models_tool_turns_when_switching(store):
     roles = [m["role"] for m in session.messages]
     assert roles == ["user", "assistant"]  # tool turn + result + answer folded into one assistant message
     text = session.messages[1]["content"]
-    assert "Looking." in text and "[used web_search" in text and "Sunny, 24C" in text and "It's sunny." in text
+    assert "Looking." in text and "ran the web_search tool" in text and "Sunny, 24C" in text and "It's sunny." in text
     assert session.messages[1]["raw"] is None
     assert store.load(session.id).messages == session.messages  # persisted
 

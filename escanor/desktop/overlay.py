@@ -290,7 +290,10 @@ class Overlay:
             color = NSColor.colorWithRed_green_blue_alpha_(*item["color"], alpha)
             glow = NSShadow.alloc().init()
             glow.setShadowBlurRadius_(8)
-            glow.setShadowColor_(NSColor.colorWithRed_green_blue_alpha_(0, 0, 0, 0.55 * alpha))
+            r, g, b = item["color"]
+            dark = 0.3 * r + 0.59 * g + 0.11 * b < 0.35       # black eyes vanished on a dark screen: light halo
+            glow.setShadowColor_(NSColor.colorWithRed_green_blue_alpha_(*((1, 1, 1) if dark else (0, 0, 0)),
+                                                                          (0.85 if dark else 0.55) * alpha))
             glow.set()
             if item["kind"] == "text":
                 x, y = local(item["at"])

@@ -158,7 +158,7 @@ async def test_mid_turn_failover_collapses_the_other_providers_tool_calls(store)
     events = await collect(agent, store.create(), "time?")
     assert isinstance(events[-1], TurnDone)
     assert not any(m.get("tool_calls") for m in seen if m["role"] == "assistant")   # replayed as text
-    assert any("[used get_time" in str(m.get("content")) for m in seen)
+    assert any("ran the get_time tool" in str(m.get("content")) for m in seen)
 
 
 def test_groq_and_openrouter_need_their_own_keys(monkeypatch):

@@ -118,3 +118,14 @@
 - **Fix:** pictures go on a square `canvas` (0-100 inside a square area), paths of 3+ points are Catmull-Rom curves,
   dots are solid, the description has a worked smiley and says bright colors and default 20 s.
   **Test:** `test_pictures_on_the_square_canvas_keep_their_shape_and_curves_are_smooth`. User: "good now".
+
+### ~~D-B22. After a switch to Gemini, it wrote tool calls as text: nothing ran and 22 s of JSON was read aloud~~
+- **Found:** recent turns ("It's not sad, it's mildly"): Groq hit its per-minute limit, Gemini took over and replied
+  `[used draw_on_screen {...} -> Drew 4 shape(s)...]Ah, a neutral face...` -- copying the format earlier tool calls
+  are folded into on a provider switch (core/session.py). No tool ran; the HUD claimed it was adjusted.
+- **Fix:** folded calls are plain notes ("(Earlier I ran the draw_on_screen tool. It returned: ...)", no JSON); old
+  saved lines are rewritten the same way in requests only; a reply that still writes one is retried once with a
+  note, and if it persists the fake call is stripped; the speaker never reads a "[used ..." span. Dark strokes get a
+  light halo (black eyes were invisible). **Tests:** `test_a_tool_call_written_as_text_is_retried_and_never_kept`,
+  `test_a_tool_call_written_as_text_is_never_read_aloud`, `test_old_used_tool_lines_reach_the_model_as_plain_notes`.
+  Re-run on the same conversation: Groq drew, Groq limited, Gemini answered in plain words.

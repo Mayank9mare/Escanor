@@ -209,7 +209,9 @@ class Session:
                     dropped_ids.add(call.id)
                     result = results.get(call.id)
                     outcome = _summarise(result["content"]) if result else "no result"
-                    lines.append(f"[used {call.name} {json.dumps(call.arguments, ensure_ascii=False)} -> {outcome}]")
+                    # A plain note, not "[used tool {json}]": Gemini copied that shape as text instead of calling
+                    # the tool (D-B22), so nothing ran and the JSON was read aloud.
+                    lines.append(f"(Earlier I ran the {call.name} tool{_about(call.arguments)}. It returned: {outcome})")
                 collapsed.append({"role": "assistant", "content": "\n".join(lines), "tool_calls": [], "raw": None,
                                   "model": message.get("model")})
                 changed = True
@@ -219,6 +221,13 @@ class Session:
             self.messages = _merge_adjacent_assistants(collapsed)
             self._store._replace_all(self.id, self.messages)
         return changed
+
+
+def _about(arguments: dict) -> str:
+    """A few words on what a folded call was about, without its JSON."""
+    words = [str(v) for v in arguments.values() if isinstance(v, (str, int, float)) and str(v).strip()]
+    about = "; ".join(words)[:120]
+    return f" ({about})" if about else ""
 
 
 def _provider(spec: str | None) -> str:

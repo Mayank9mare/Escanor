@@ -17,6 +17,7 @@ session stays valid: an unanswered tool call gets a "cancelled" result
 the next time a turn starts (Session.repair()).
 """
 from __future__ import annotations
+import re
 import asyncio
 import json
 import logging
@@ -34,6 +35,14 @@ from .failover import Failover, is_limit_error
 
 _BAD_CALL = ("tool call validation failed", "did not match schema", "failed to call a function",
              "tool_use_failed", "invalid tool call")
+
+
+_FAKE_CALL = re.compile(r"\[used [a-z_]+ \{", re.I)
+
+
+def _fake_tool_call(text: str) -> bool:
+    """The model wrote a tool call as text (copying an old folded-history format) instead of calling it."""
+    return bool(text and _FAKE_CALL.search(text))
 
 
 def _bad_tool_call(message: str) -> bool:
@@ -330,6 +339,17 @@ class Agent:
                         continue
                     yield Error(str(e))
                     return
+                if response is not None and not response.tool_calls and _fake_tool_call(response.text):
+                    if not fixed_call:
+                        fixed_call = True       # D-B22: one retry, telling it to really call the tool
+                        telemetry.record_event(trace, "retry", "tool call written as text",
+                                               detail={"text": response.text[:300]})
+                        retry_note = {"role": "user", "content": "(You wrote a tool call as text, so nothing ran. "
+                                      "Call the tool for real now, then answer in plain words.)"}
+                        continue
+                    from ..voice.chunker import strip_fake_calls
+                    text, held = strip_fake_calls(response.text)
+                    response.text = (text if held is None else text[:held]).strip()
                 break
             if response is None:
                 yield Error("The model ended its reply without finishing it.")

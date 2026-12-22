@@ -219,3 +219,24 @@ async def test_a_tool_call_the_provider_rejected_is_retried_once_without_saving_
     assert len(model.calls) == 2 and "rejected" in model.calls[1][-1]["content"]
     assert not any(isinstance(e, Error) for e in events)
     assert all("rejected" not in str(m.get("content")) for m in session.messages)
+
+
+async def test_a_tool_call_written_as_text_is_retried_and_never_kept(store):
+    """D-B22: after a switch to Gemini it wrote '[used draw_on_screen {...} -> ...]' instead of calling the tool."""
+    fake = '[used draw_on_screen {"shapes": []} -> Drew 4 shape(s).]Adjusted it!'
+
+    class Copycat(Model):
+        name = "copycat"
+
+        def __init__(self):
+            self.calls = []
+
+        def chat(self, messages, tools=None):
+            self.calls.append(messages)
+            return ModelResponse(text=fake)
+
+    model = Copycat()
+    session = store.create()
+    await _collect(Agent(model, SPEC), session, "make it neutral")
+    assert len(model.calls) == 2 and "wrote a tool call as text" in model.calls[1][-1]["content"]
+    assert session.messages[-1]["content"] == "Adjusted it!"          # the fake call isn't saved

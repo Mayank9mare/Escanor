@@ -469,3 +469,15 @@ async def test_listen_loop_moves_on_from_a_slow_answer_and_a_new_question_replac
     await loop._answer("fast")
     assert cancelled == ["slow"] and finished == ["fast"]
     await audio.close()
+
+
+def test_a_tool_call_written_as_text_is_never_read_aloud():
+    """D-B22: 22 s of JSON was read out."""
+    from escanor.voice.chunker import SentenceChunker
+    chunker = SentenceChunker()
+    spoken = []
+    for piece in ['Sure. [used draw_on_screen {"shapes": [{"at": [50, 50]}]', ', "seconds": 20} -> Drew it. Done.]',
+                  ' I adjusted it on your screen. ', 'Anything else?']:
+        spoken += chunker.feed(piece)
+    spoken += chunker.flush()
+    assert " ".join(spoken) == "Sure. I adjusted it on your screen. Anything else?"

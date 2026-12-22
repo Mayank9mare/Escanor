@@ -24,6 +24,28 @@ _MIN_CHARS = 12          # don't speak "Ok." alone if more is coming quickly
 _MAX_CHARS = 300         # force a break in very long sentences (at a comma if possible)
 
 
+def strip_fake_calls(text: str) -> tuple[str, int | None]:
+    """Remove "[used tool {...} -> ...]" spans (a tool call written as text, D-B22). Returns (text, held): held is
+    where an unfinished span starts in the returned text (kept, so it can be removed once it closes), else None."""
+    out, i = [], 0
+    while True:
+        start = text.find("[used ", i)
+        if start < 0:
+            out.append(text[i:])
+            return "".join(out), None
+        out.append(text[i:start])
+        depth, j = 0, start
+        while j < len(text):
+            depth += {"[": 1, "]": -1}.get(text[j], 0)
+            if depth == 0:
+                break
+            j += 1
+        if j >= len(text):
+            kept = "".join(out)
+            return kept + text[start:], len(kept)
+        i = j + 1
+
+
 def speakable(text: str) -> str:
     text = re.sub(r"```.*?(```|$)", " (code shown on screen) ", text, flags=re.DOTALL)
     text = re.sub(r"`([^`]*)`", r"\1", text)
@@ -73,19 +95,23 @@ class SentenceChunker:
 
     def feed(self, fragment: str) -> list[str]:
         self._buffer += fragment
+        self._buffer, held = strip_fake_calls(self._buffer)
         sentences: list[str] = []
         while True:
             cut = self._find_cut()
-            if cut is None:
-                break
+            if cut is None or (held is not None and cut > held):
+                break                         # never speak into an unfinished "[used ..." span
             piece, self._buffer = self._buffer[:cut], self._buffer[cut:]
+            if held is not None:
+                held -= cut
             spoken = speakable(piece)
             if spoken:
                 sentences.append(spoken)
         return sentences
 
     def flush(self) -> list[str]:
-        piece, self._buffer = self._buffer, ""
+        text, held = strip_fake_calls(self._buffer)
+        piece, self._buffer = (text if held is None else text[:held]), ""
         spoken = speakable(piece)
         return [spoken] if spoken else []
 
