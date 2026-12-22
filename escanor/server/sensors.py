@@ -76,8 +76,9 @@ class SensorHub:
         except Exception:  # noqa: BLE001
             return False
 
-    def request_photo(self, timeout: float = 8.0) -> dict:
-        """Ask the menubar's camera for one photo (from a tool's thread). Returns
+    def request_photo(self, timeout: float = 14.0) -> dict:
+        """Ask the menubar's camera for one photo (from a tool's thread; the menubar shows
+        the camera window with a 3-2-1 countdown first, so the timeout allows for that). Returns
         {"path"} or {"error"}."""
         import concurrent.futures
         import time

@@ -288,8 +288,18 @@ async function loadDesk() {
     const on = !!(deskStatus.camera && deskStatus.camera.watching);
     presence.setAttribute("aria-pressed", String(on));
     presence.textContent = on ? "Presence · on" : "Presence";
+    const view = $("camview"), showing = !!(deskStatus.camera && deskStatus.camera.previewing);
+    view.hidden = false;
+    view.setAttribute("aria-pressed", String(showing));
+    view.textContent = showing ? "Camera · on" : "Camera";
   }
 }
+$("camview").onclick = async () => {
+  const on = !(deskStatus && deskStatus.camera && deskStatus.camera.previewing);
+  const r = await fetch(`/api/camera/preview?on=${on}`, { method: "POST" });
+  op(r.ok ? (on ? "CAMERA VIEW ON" : "CAMERA VIEW OFF") : "CAMERA: MENUBAR NOT RUNNING", !r.ok);
+  setTimeout(loadDesk, 800);
+};
 $("desk-mode").onchange = async (e) => {
   const r = await fetch(`/api/desktop/mode?mode=${encodeURIComponent(e.target.value)}`, { method: "POST" });
   op(r.ok ? `SCREEN MODE → ${e.target.value.toUpperCase()}` : "SCREEN MODE: FAILED", !r.ok);

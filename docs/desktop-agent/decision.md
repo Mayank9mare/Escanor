@@ -181,3 +181,15 @@ three sandbox tasks took 2–4 looks each.
 A hand counts only if a face was seen in the last 1.5 s; the stop palm needs ~1.25 s still. Trade-off: a gesture made with
 your face fully hidden for longer won't count.
 
+---
+
+## D14. A floating camera window, native, with a countdown before photos
+
+**Status:** Accepted (2026-12-22, the user: "a mini camera view to see what we are showing")
+
+[desktop/preview.py](../../escanor/desktop/preview.py): an AVCaptureVideoPreviewLayer on the menubar's camera session in
+a small borderless window (256×192, floating, draggable, mirrored). Shown on demand (HUD, menubar), during live chats,
+and before a requested photo with a 3-2-1 countdown (`[camera] photo_countdown`). Chosen over streaming JPEGs to the HUD:
+smooth, no CPU, nothing leaves the process, and it's an Escanor window, so it's excluded from his screenshots. Live:
+"what am I holding?" → countdown → "a glass bottle filled with a dark liquid" (photo step 3.4 s).
+

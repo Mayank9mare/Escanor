@@ -51,6 +51,7 @@ class Camera:
         self.last_gesture = ""
         self._lab: tuple[Path, float] | None = None      # (file, until): per-frame numbers for tuning, no images
         self.stream_fps = 0.0                            # live video chat: frames sent to the server (in memory only)
+        self.previewing = False                          # the floating camera window is open (preview.py)
         self._last_streamed = 0.0
         camera = self
 
@@ -62,15 +63,27 @@ class Camera:
 
     # ---- control (any thread) ----
 
+    def _idle(self) -> bool:
+        return not (self.watching or self._photos or self.stream_fps or self.previewing)
+
     def watch(self, on: bool) -> None:
         self.watching = on
         if on:
             self._start()
-        elif not self._photos:
+        elif self._idle():
             self._stop()
 
-    def photo(self, request_id: str) -> None:
-        self._photos.append((request_id, time.monotonic() + 0.9))    # let exposure settle first
+    def preview(self, on: bool):
+        """Keep the camera running for the floating preview; returns the session to show (or None)."""
+        self.previewing = on
+        if on:
+            self._start()
+        elif self._idle():
+            self._stop()
+        return self._session
+
+    def photo(self, request_id: str, settle: float = 0.9) -> None:
+        self._photos.append((request_id, time.monotonic() + settle))    # let exposure settle first
         self._start()
 
     # ---- the session ----
@@ -124,7 +137,7 @@ class Camera:
                 self.on_event({"type": "photo_result", "id": request_id, "path": str(path)})
             except Exception as e:  # noqa: BLE001
                 self.on_event({"type": "photo_result", "id": request_id, "error": str(e)})
-            if not self._photos and not self.watching and not self.stream_fps:
+            if self._idle():
                 self._stop()
                 return
         if self.stream_fps > 0 and now - self._last_streamed >= 1 / self.stream_fps:
@@ -203,7 +216,7 @@ class Camera:
         self.stream_fps = fps
         if fps > 0:
             self._start()
-        elif not self.watching and not self._photos:
+        elif self._idle():
             self._stop()
 
     def _jpeg(self, pixels) -> bytes:
@@ -228,4 +241,4 @@ class Camera:
         """For the server's status and doctor: is the camera really working?"""
         return {"type": "camera_status", "watching": self.watching, "running": self._session is not None,
                 "frames": self._frames, "detections": self.detections, "faces_seen": self.faces_seen,
-                "present": self.presence.present, "last_gesture": self.last_gesture}
+                "present": self.presence.present, "last_gesture": self.last_gesture, "previewing": self.previewing}

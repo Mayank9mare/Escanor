@@ -108,6 +108,9 @@ def run(settings: dict, start_server: bool = True) -> None:
             self.camera = None
             self.watch_item = rumps.MenuItem("Presence & gestures (camera on)", callback=self.toggle_watch)
             self.live_item = rumps.MenuItem("Start video chat", callback=self.toggle_live)
+            self.preview = None
+            self.preview_manual = False          # opened by you (menubar / HUD), not by a photo or a live chat
+            self.preview_item = rumps.MenuItem("Show camera", callback=lambda _s: self.set_preview(not self.preview_manual))
             self.jobs: queue.Queue = queue.Queue()
             threading.Thread(target=self._work, daemon=True).start()
             self.talking = False
@@ -121,7 +124,7 @@ def run(settings: dict, start_server: bool = True) -> None:
                 self.status_item, None,
                 rumps.MenuItem("Open Escanor", callback=self.open_hud, key="o"),
                 rumps.MenuItem("Stop talking", callback=self.stop_talking),
-                self.quiet_item, self.voice_item, models, self.watch_item, self.live_item, None,
+                self.quiet_item, self.voice_item, models, self.watch_item, self.live_item, self.preview_item, None,
                 *self._hotkey_rows(), None,
                 self.server_item,
                 rumps.MenuItem("Quit", callback=self.quit_all, key="q"),
@@ -218,6 +221,51 @@ def run(settings: dict, start_server: bool = True) -> None:
             self.jobs.put(lambda: self._check(client.post("/api/live/stop" if live else "/api/live/start", timeout=20),
                                               "Video chat"))
 
+        # ---- the floating camera window (desktop/preview.py) ----
+        def _show_preview(self, caption: str = "") -> None:
+            try:
+                session = self._camera().preview(True)
+                if self.preview is None:
+                    from .desktop.preview import CameraPreview
+                    self.preview = CameraPreview()
+                if session is not None:
+                    self.preview.attach(session)
+                self.preview.set_caption(caption)
+                self.preview.show()
+            except Exception as e:  # noqa: BLE001
+                rumps.notification("Escanor", "Camera view unavailable", str(e))
+
+        def _hide_preview(self, force: bool = False) -> None:
+            live = self.camera is not None and self.camera.stream_fps > 0
+            if self.preview is None or (not force and (self.preview_manual or live)):
+                return
+            self.preview.hide()
+            if self.camera is not None:
+                self.camera.preview(False)
+
+        def set_preview(self, on: bool) -> None:
+            self.preview_manual = on
+            self.preview_item.state = on
+            if on:
+                self._show_preview()
+            else:
+                self._hide_preview(force=not (self.camera is not None and self.camera.stream_fps > 0))
+
+        def _photo_with_countdown(self, request_id: str) -> None:
+            """Show what the camera sees, count 3-2-1 so you can hold the thing up, then take the photo."""
+            seconds = int(settings.get("camera", {}).get("photo_countdown", 3))
+            if seconds <= 0:
+                self._camera().photo(request_id)
+                return
+            self._show_preview("Hold it up for Escanor…")
+
+            def snap() -> None:
+                self._camera().photo(request_id, settle=0.05)
+                self.preview.flash()
+                from Foundation import NSTimer
+                NSTimer.scheduledTimerWithTimeInterval_repeats_block_(2.5, False, lambda t: self._hide_preview())
+            self.preview.countdown(seconds, snap)
+
         def toggle_watch(self, _sender, on: bool | None = None) -> None:
             from . import state as saved
             on = (not self.watch_item.state) if on is None else on
@@ -234,9 +282,17 @@ def run(settings: dict, start_server: bool = True) -> None:
             if kind == "watch":
                 self.toggle_watch(None, on=bool(message.get("on")))
                 return
+            if kind == "preview":
+                self.set_preview(bool(message.get("on")))
+                return
             if kind == "stream":
                 try:
-                    self._camera().stream(float(message.get("fps", 0)))
+                    fps = float(message.get("fps", 0))
+                    self._camera().stream(fps)
+                    if fps > 0:
+                        self._show_preview("● Live · video chat")
+                    else:
+                        self._hide_preview()
                 except Exception as e:  # noqa: BLE001
                     rumps.notification("Escanor", "Camera unavailable", str(e))
                 return
@@ -248,7 +304,7 @@ def run(settings: dict, start_server: bool = True) -> None:
                 return
             if kind == "photo":
                 try:
-                    self._camera().photo(str(message.get("id")))
+                    self._photo_with_countdown(str(message.get("id")))
                 except Exception as e:  # noqa: BLE001
                     self._camera_event({"type": "photo_result", "id": message.get("id"), "error": str(e)})
                 return

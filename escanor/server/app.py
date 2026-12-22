@@ -403,6 +403,12 @@ def create_server(app: Escanor, store: SessionStore, speech: Any | None, local_a
         ok = await sensors.send({"type": "watch", "on": on})
         return JSONResponse({"ok": ok, **({} if ok else {"error": "the menubar isn't running"})}, status_code=200 if ok else 409)
 
+    @web.post("/api/camera/preview")
+    async def camera_preview(on: bool) -> JSONResponse:
+        """The floating camera window on/off (the menubar draws it)."""
+        ok = await sensors.send({"type": "preview", "on": on})
+        return JSONResponse({"ok": ok, **({} if ok else {"error": "the menubar isn't running"})}, status_code=200 if ok else 409)
+
     @web.post("/api/camera/lab")
     async def camera_lab(seconds: float = 40) -> JSONResponse:
         """Tuning: the menubar logs per-frame face counts and hand joints (numbers, no images)."""

@@ -197,6 +197,7 @@ DEFAULTS: dict[str, Any] = {
         "watch": False,
         "away_after_seconds": 90,            # no face this long = you've left
         "welcome_back_after_minutes": 5,     # greet you if you were away at least this long
+        "photo_countdown": 3,                # seconds of camera view before a photo you asked for (0 = none)
     },
     "live": {
         # Live video chat (live/): Gemini Live, its transcript spoken in Escanor's voice.
