@@ -314,6 +314,8 @@ def run(settings: dict, start_server: bool = True) -> None:
                 self.overlay.point(message["frame"], message.get("label", ""), float(message.get("ttl", 10)))
             elif kind == "status":
                 self.overlay.status(message.get("text", ""))
+            elif kind == "draw":
+                self.overlay.draw(message.get("items") or [], float(message.get("ttl", 30)), bool(message.get("keep")))
             elif kind == "clear":
                 self.overlay.clear()
 

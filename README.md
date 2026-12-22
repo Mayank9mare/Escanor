@@ -131,6 +131,12 @@ he just looked at, and stops the moment you press **⌃⌥Esc**, say "stop", or 
 `escanor eval --desktop` runs 3 real tasks and 5 trick tasks on practice pages in Safari (hands off for ~5 minutes);
 8/8 pass.
 
+**He draws and writes on your screen.** "Circle the export button", "write 'stand-up at 10' in big letters",
+"draw a smiley", "underline the error": `draw_on_screen` strokes paths, circles, boxes, arrows and text onto the
+overlay (around things he's seen, or anywhere by screen position), then it fades after 30 s (up to 10 minutes, or
+"clear the screen"). Like pointing, it only shows, so it never asks permission. "Where is…" and "how do I… in <app>"
+questions make him look and point straight away rather than answer from memory.
+
 **He narrates as he works.** Each step he says a few words ("Opening Safari.", "Adding milk to the list."),
 shown in the status pill too and recorded in the trace (`narrate` steps). Replies and confirmations always speak over
 it; a stale line is skipped rather than queued. Off with `[desktop] narrate = false`.

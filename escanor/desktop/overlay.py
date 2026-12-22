@@ -8,6 +8,8 @@ display, above everything (full-screen apps and every Space too):
   point    a glowing ring around an element and a short label beside it,
            with a small sun "cursor" that glides there from where it last was
   status   a pill at the top of the screen ("Escanor is working · ⌃⌥Esc to stop")
+  draw     drawings and writing you asked for: paths, ovals, arrows and text,
+           stroked on one after another (draw_on_screen; see shapes())
   clear    removes everything
 
 Marks fade out after their ttl. Coordinates arrive as Accessibility frames:
@@ -23,13 +25,67 @@ from dataclasses import dataclass, field
 
 SUN = (1.0, 0.69, 0.0)          # #ffb000, the HUD's sunlight
 FLARE = (1.0, 0.42, 0.07)       # #ff6a13
+COLORS = {"sun": SUN, "orange": FLARE, "red": (0.95, 0.2, 0.2), "white": (1, 1, 1), "black": (0.05, 0.05, 0.05),
+          "blue": (0.25, 0.6, 1.0), "green": (0.2, 0.85, 0.4), "yellow": (1.0, 0.9, 0.2), "pink": (1.0, 0.45, 0.75),
+          "purple": (0.65, 0.45, 1.0)}
+TEXT_SIZES = {"small": 18, "medium": 28, "large": 44, "huge": 72}
+STAGGER, STROKE = 0.25, 0.6     # seconds between items, seconds to draw one
+
+
+def to_global(point, space: str, main_size) -> tuple[float, float]:
+    """A drawing point -> Quartz global. "percent": 0-100 of the main screen (x right, y down)."""
+    x, y = float(point[0]), float(point[1])
+    if space == "percent":
+        return (x / 100 * main_size[0], y / 100 * main_size[1])
+    return (x, y)
+
+
+def oval_points(frame, n: int = 48) -> list[tuple[float, float]]:
+    x, y, w, h = frame
+    return [(x + w / 2 + w / 2 * math.cos(2 * math.pi * i / n - math.pi / 2),
+             y + h / 2 + h / 2 * math.sin(2 * math.pi * i / n - math.pi / 2)) for i in range(n + 1)]
+
+
+def shapes(items: list[dict], main_size) -> list[dict]:
+    """Drawing items (from draw_on_screen) -> polylines and texts in Quartz global points."""
+    out = []
+    for item in items:
+        space = item.get("space", "percent")
+        color = COLORS.get(str(item.get("color", "sun")).lower(), SUN)
+        width = max(1.0, min(float(item.get("width", 4)), 20.0))
+        kind = item.get("kind")
+        if kind == "text":
+            out.append({"kind": "text", "at": to_global(item["at"], space, main_size), "text": str(item["text"])[:200],
+                        "size": TEXT_SIZES.get(item.get("size", "medium"), 28), "color": color})
+            continue
+        if kind == "oval":
+            x, y, w, h = item["frame"]
+            if space == "percent":
+                (x, y), (w, h) = to_global((x, y), space, main_size), to_global((w, h), space, main_size)
+            points = oval_points((x, y, w, h))
+        elif kind in ("path", "arrow"):
+            points = [to_global(p, space, main_size) for p in item["points"]]
+            if item.get("closed") and len(points) > 2:
+                points.append(points[0])
+        else:
+            continue
+        if len(points) >= 2:
+            out.append({"kind": kind if kind == "arrow" else "path", "points": points, "color": color, "width": width,
+                        "fill": item.get("fill") and kind == "oval"})
+    return out
+
+
+def revealed(index: int, age: float) -> float:
+    """How much of item `index` is drawn `age` seconds after the drawing appeared (0..1)."""
+    return max(0.0, min(1.0, (age - index * STAGGER) / STROKE))
 
 
 @dataclass
 class Mark:
-    kind: str                                   # "point" | "status"
+    kind: str                                   # "point" | "status" | "drawing"
     frame: tuple[float, float, float, float] = (0, 0, 0, 0)
     label: str = ""
+    items: list = field(default_factory=list)   # drawing: shapes() output
     born: float = field(default_factory=time.monotonic)
     ttl: float = 10.0
 
@@ -81,6 +137,7 @@ class Overlay:
         self.windows = []
         main_height = NSScreen.mainScreen().frame().size.height
         self._main_height = main_height
+        self._main_size = (NSScreen.mainScreen().frame().size.width, main_height)
         for screen in NSScreen.screens():
             frame = screen.frame()
             window = NSWindow.alloc().initWithContentRect_styleMask_backing_defer_(
@@ -118,6 +175,15 @@ class Overlay:
         self.marks = [m for m in self.marks if m.kind != "status"]
         if text:
             self.marks.append(Mark("status", label=text[:120], ttl=ttl))
+        self._animate()
+
+    def draw(self, items: list[dict], ttl: float = 30.0, keep: bool = False) -> None:
+        """Your drawing or writing; replaces the last one unless keep (add to it)."""
+        if not keep:
+            self.marks = [m for m in self.marks if m.kind != "drawing"]
+        drawn = shapes(items, self._main_size)
+        if drawn:
+            self.marks.append(Mark("drawing", items=drawn, ttl=max(2.0, min(ttl, 600.0))))
         self._animate()
 
     def clear(self) -> None:
@@ -174,6 +240,8 @@ class Overlay:
             elif mark.kind == "status":
                 width = view.bounds().size.width
                 self._bubble(view, "☀︎  " + mark.label, None, 36, alpha, centre=width / 2)
+            elif mark.kind == "drawing":
+                self._drawing(view, mark, now - mark.born, alpha)
         if self.cursor is not None:
             cx, cy, _, _ = to_local((*self.cursor, 0, 0), view.screen_frame, self._main_height)
             glow = NSShadow.alloc().init()
@@ -182,6 +250,54 @@ class Overlay:
             glow.set()
             NSColor.colorWithRed_green_blue_alpha_(*SUN, 0.95).setFill()
             NSBezierPath.bezierPathWithOvalInRect_(((cx - 7, cy - 7), (14, 14))).fill()
+
+    def _drawing(self, view, mark: Mark, age: float, alpha: float) -> None:
+        from AppKit import (NSBezierPath, NSColor, NSFont, NSFontAttributeName, NSForegroundColorAttributeName,
+                            NSShadow, NSString, NSStrokeColorAttributeName, NSStrokeWidthAttributeName)
+        local = lambda p: to_local((p[0], p[1], 0, 0), view.screen_frame, self._main_height)[:2]  # noqa: E731
+        for index, item in enumerate(mark.items):
+            shown = revealed(index, age)
+            if shown <= 0:
+                continue
+            color = NSColor.colorWithRed_green_blue_alpha_(*item["color"], alpha)
+            glow = NSShadow.alloc().init()
+            glow.setShadowBlurRadius_(8)
+            glow.setShadowColor_(NSColor.colorWithRed_green_blue_alpha_(0, 0, 0, 0.55 * alpha))
+            glow.set()
+            if item["kind"] == "text":
+                x, y = local(item["at"])
+                attributes = {NSFontAttributeName: NSFont.boldSystemFontOfSize_(item["size"]),
+                              NSForegroundColorAttributeName: NSColor.colorWithRed_green_blue_alpha_(*item["color"], alpha * shown),
+                              NSStrokeColorAttributeName: NSColor.colorWithRed_green_blue_alpha_(0, 0, 0, 0.7 * alpha * shown),
+                              NSStrokeWidthAttributeName: -2.0}
+                text = NSString.stringWithString_(item["text"])
+                size = text.sizeWithAttributes_(attributes)
+                text.drawAtPoint_withAttributes_((x - size.width / 2, y - size.height / 2), attributes)
+                continue
+            points = [local(p) for p in item["points"]]
+            count = max(2, int(round(len(points) * shown)))
+            path = NSBezierPath.bezierPath()
+            path.setLineWidth_(item["width"])
+            path.setLineCapStyle_(1)            # round
+            path.setLineJoinStyle_(1)
+            path.moveToPoint_(points[0])
+            for point in points[1:count]:
+                path.lineToPoint_(point)
+            color.setStroke()
+            if item.get("fill") and shown >= 1:
+                NSColor.colorWithRed_green_blue_alpha_(*item["color"], 0.25 * alpha).setFill()
+                path.fill()
+            path.stroke()
+            if item["kind"] == "arrow" and shown >= 1:
+                (x1, y1), (x2, y2) = points[-2], points[-1]
+                angle, head = math.atan2(y2 - y1, x2 - x1), 10 + item["width"] * 2.5
+                tip = NSBezierPath.bezierPath()
+                tip.setLineWidth_(item["width"])
+                tip.setLineCapStyle_(1)
+                tip.moveToPoint_((x2 - head * math.cos(angle - 0.45), y2 - head * math.sin(angle - 0.45)))
+                tip.lineToPoint_((x2, y2))
+                tip.lineToPoint_((x2 - head * math.cos(angle + 0.45), y2 - head * math.sin(angle + 0.45)))
+                tip.stroke()
 
     def _bubble(self, view, text, x, y, alpha, centre=None) -> None:
         from AppKit import (NSBezierPath, NSColor, NSFont, NSFontAttributeName, NSForegroundColorAttributeName,

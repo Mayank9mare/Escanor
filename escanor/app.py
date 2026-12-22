@@ -89,6 +89,17 @@ def build_brain(settings: dict) -> tuple[Vault, BrainIndex]:
     return vault, index
 
 
+SCREEN_GUIDANCE = """\
+The user's screen: you can see it (observe_screen), point at things (point_at) and draw or write on it
+(draw_on_screen).
+- ANY question about where something is or how to do something in an app -- e.g. "how do I go to voice mode
+  in Claude?", "where's the export button?", "how do I change the font here?" -- means: call observe_screen
+  first (the app is probably open in front of them), then point_at the next thing to click, in the same turn.
+  Never answer such a question from general knowledge before looking, and never ask "shall I point?".
+- Pointing and drawing only show; they never need permission.
+- Use use_computer only when they want you to do it for them."""
+
+
 def build_app(settings: dict, model: Model, model_spec: str) -> Escanor:
     persona.configure(settings["persona"]["style"])
     skills = discover([Path(d) for d in settings["skills"]["dirs"]], allow=settings["skills"].get("allow"))
@@ -230,6 +241,9 @@ def install_assistant(escanor: Escanor) -> None:
         escanor.agent.tools.add(ObserveScreenTool(
             observer, lambda: vision.build(escanor.settings, "screen_model", build_model)))
         escanor.agent.tools.add(PointAtTool(observer, sensors))
+        from .desktop.tools import DrawOnScreenTool
+        escanor.agent.tools.add(DrawOnScreenTool(observer, sensors))
+        escanor.agent.prompts.add_section(lambda: SCREEN_GUIDANCE)
         from .desktop.tools import SetDesktopModeTool, UseComputerTool
 
         def make_desktop_task(model: str | None = None):

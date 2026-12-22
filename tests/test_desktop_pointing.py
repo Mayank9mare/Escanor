@@ -59,3 +59,54 @@ def test_point_at_without_a_look_or_overlay_explains(tmp_path):
     observer.observe()
     assert "no element 99" in PointAtTool(observer, SensorHub()).run(element=99).output
     assert "overlay isn't running" in PointAtTool(observer, SensorHub()).run(element=0).output
+
+
+# ---------- draw_on_screen ----------
+
+class Sent:
+    def __init__(self):
+        self.messages = []
+
+    def send_threadsafe(self, message):
+        self.messages.append(message)
+        return True
+
+
+def test_drawing_shapes_become_polylines_and_text_in_screen_points():
+    from escanor.desktop.overlay import revealed, shapes
+    drawn = shapes([{"kind": "path", "points": [[0, 0], [50, 100]], "space": "percent", "color": "red"},
+                    {"kind": "oval", "frame": [40, 40, 20, 20], "space": "percent"},
+                    {"kind": "text", "at": [50, 10], "text": "Hello", "size": "large", "space": "percent"},
+                    {"kind": "arrow", "points": [[10, 10], [200, 300]], "space": "global"}], (1000, 500))
+    assert drawn[0]["points"] == [(0.0, 0.0), (500.0, 500.0)] and drawn[0]["color"] == (0.95, 0.2, 0.2)
+    xs = [p[0] for p in drawn[1]["points"]]
+    assert min(xs) == pytest.approx(400) and max(xs) == pytest.approx(600)        # 40%-60% of 1000 wide
+    assert drawn[2] == {"kind": "text", "at": (500.0, 50.0), "text": "Hello", "size": 44, "color": (1.0, 0.69, 0.0)}
+    assert drawn[3]["kind"] == "arrow" and drawn[3]["points"][-1] == (200.0, 300.0)
+    assert revealed(0, 0.0) == 0 and revealed(0, 0.6) == 1 and revealed(2, 0.5) == 0      # stroked on one by one
+
+
+def test_draw_on_screen_marks_elements_and_writes_text(tmp_path):
+    from escanor.desktop.tools import DrawOnScreenTool
+    observer = fake_observer(tmp_path)
+    observer.observe()
+    sensors = Sent()
+    tool = DrawOnScreenTool(observer, sensors)
+    from escanor.tools.base import READ
+    assert tool.side_effect == READ                      # shows only: the gate never asks
+    result = tool.run(shapes=[{"shape": "circle", "element": 0}, {"shape": "text", "text": "Click here", "element": 0},
+                              {"shape": "text", "text": "Hi!", "at": [50, 20], "size": "huge", "color": "pink"},
+                              {"shape": "path", "points": [[10, 10], [20, 20], [30, 10]], "closed": True},
+                              {"shape": "circle", "element": 99}, {"shape": "wiggle"}], seconds=45)
+    assert result.ok and "Drew 4 shape(s)" in result.output
+    assert "no element 99" in result.output and "'wiggle'" in result.output
+    message = sensors.messages[-1]
+    assert message["type"] == "draw" and message["ttl"] == 45 and not message["keep"]
+    kinds = [i["kind"] for i in message["items"]]
+    assert kinds == ["oval", "text", "text", "path"]
+    assert message["items"][0]["space"] == "global" and message["items"][2]["space"] == "percent"
+    assert tool.run(clear=True).ok and sensors.messages[-1] == {"type": "clear"}
+    assert not tool.run(shapes=[]).ok
+    # D-B18: the model sent clear:true with its smiley -> only cleared, then said "here you go"
+    assert tool.run(clear=True, shapes=[{"shape": "circle", "at": [50, 50], "size": 20}]).ok
+    assert sensors.messages[-1]["type"] == "draw" and not sensors.messages[-1]["keep"]

@@ -92,3 +92,14 @@
   the user had lowered the thing ("you aren't holding anything").
 - **Fix:** with the camera window up while the talk key is held, the menubar snaps a photo as you let go; look_at_camera
   uses it if it's < 20 s old (once), with no countdown. **Test:** `test_a_photo_snapped_as_you_let_go_of_the_talk_key_is_used_once`
+
+### ~~D-B18. "Draw a smiley" cleared the screen and drew nothing~~
+- **Found:** the model sent `clear: true` with its shapes; the tool only cleared, and the reply said "here you go".
+- **Fix:** clear with shapes means "fresh drawing" (a new drawing replaces the old anyway). **Test:** end of
+  `test_draw_on_screen_marks_elements_and_writes_text`.
+
+### ~~D-B19. "How do I go to voice mode in Claude?" was answered from memory, then "shall I point?"~~
+- **Found:** recent turns: he looked, then asked permission to point; asked again, he didn't look at all.
+- **Fix:** a screen rule in the system prompt (look, then point in the same turn; pointing/drawing never need
+  permission), the same in the tool descriptions, and observe_screen's result says "point now". Re-asked: he looked
+  first both times (the Mac was locked, so he said so instead of guessing).
