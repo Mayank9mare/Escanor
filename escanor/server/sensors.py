@@ -33,6 +33,7 @@ class SensorHub:
         self._photos: dict[str, "concurrent.futures.Future"] = {}
         self.camera: dict = {}            # the menubar camera's latest health report
         self.gestures_muted_until = 0.0   # time.monotonic(): while you show the camera something
+        self.talk_photo: tuple[str, float] | None = None   # (path, monotonic): snapped as you let go of the talk key
         self._clients: list[Callable[[dict], Awaitable[None]]] = []
         self.pids: set[int] = set()
         self.handlers: dict[str, list[Handler]] = {}
@@ -102,7 +103,20 @@ class SensorHub:
         import time
         return time.monotonic() < self.gestures_muted_until
 
+    def recent_talk_photo(self, max_age: float = 20.0) -> str | None:
+        """The photo snapped when you let go of the talk key, if it's fresh: what you were showing
+        while you spoke ("what am I showing?"), better than a new photo seconds later."""
+        import time
+        if self.talk_photo and time.monotonic() - self.talk_photo[1] <= max_age:
+            path, self.talk_photo = self.talk_photo[0], None      # use it once
+            return path
+        return None
+
     def photo_result(self, message: dict) -> None:
+        if str(message.get("id", "")).startswith("talk-") and message.get("path"):
+            import time
+            self.talk_photo = (message["path"], time.monotonic())
+            return
         future = self._photos.get(str(message.get("id")))
         if future is not None and not future.done():
             future.set_result(message)

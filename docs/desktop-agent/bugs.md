@@ -86,3 +86,9 @@
 - **Fix:** a gesture needs a face seen in the last 1.5 s (a waving hand hides the face briefly); the stop palm must be held
   still ~1.25 s (the recorded deliberate palm was 5 frames). The recorded session still replays exactly; settings re-run
   passed. **Still to do:** measure false triggers per hour at the desk.
+
+### ~~D-B17. "What am I showing?" looked ~10 s too late~~
+- **Found:** recent hotkey turns: the photo came after transcription, the model's decision and a 3-2-1 countdown, when
+  the user had lowered the thing ("you aren't holding anything").
+- **Fix:** with the camera window up while the talk key is held, the menubar snaps a photo as you let go; look_at_camera
+  uses it if it's < 20 s old (once), with no countdown. **Test:** `test_a_photo_snapped_as_you_let_go_of_the_talk_key_is_used_once`

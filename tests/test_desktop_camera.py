@@ -79,3 +79,15 @@ def test_gestures_are_muted_while_you_show_the_camera_something(store):
         _time.sleep(0.2)
     assert stopped == []
     assert any("ignored" in t["text"] for t in telemetry.get_store().recent_turns(5))
+
+
+def test_a_photo_snapped_as_you_let_go_of_the_talk_key_is_used_once(tmp_path):
+    """D-B17: 'what am I showing?' took a new photo ~10 s later, after you'd lowered the thing."""
+    sensors = SensorHub()
+    photo = tmp_path / "talk.jpg"
+    Image.new("RGB", (32, 24), "red").save(photo)
+    sensors.photo_result({"type": "photo_result", "id": "talk-1", "path": str(photo)})
+    eyes = Eyes("Two fingers.")
+    result = LookAtCameraTool(sensors, lambda: (eyes, "gemini:x")).run(question="how many fingers?")
+    assert result.ok and eyes.seen[0][1]["images"] == [str(photo)]
+    assert sensors.recent_talk_photo() is None            # used once

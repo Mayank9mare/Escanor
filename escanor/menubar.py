@@ -356,6 +356,10 @@ def run(settings: dict, start_server: bool = True) -> None:
                 return
             self.talking = False
             self.title = ICONS["thinking"]
+            if self.camera is not None and self.camera.previewing:
+                # what you were showing while you talked: kept a few seconds in case he looks (D-B17)
+                import time as _time
+                self.camera.photo(f"talk-{int(_time.time())}", settle=0.0)
             if self.preview is not None and self.preview.visible:
                 from Foundation import NSTimer
                 NSTimer.scheduledTimerWithTimeInterval_repeats_block_(

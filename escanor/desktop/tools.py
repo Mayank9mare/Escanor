@@ -251,7 +251,12 @@ class LookAtCameraTool(Tool):
         except (ValueError, RuntimeError) as e:
             return ToolResult(ok=False, output=f"No camera model: {e}")
         with telemetry.span(trace, "camera", "photo") as detail:
-            result = self.sensors.request_photo() if self.sensors is not None else {"error": "no menubar"}
+            snapped = self.sensors.recent_talk_photo() if self.sensors is not None else None
+            if snapped:
+                result = {"path": snapped}
+                detail["source"] = "snapped as you spoke"
+            else:
+                result = self.sensors.request_photo() if self.sensors is not None else {"error": "no menubar"}
             if result.get("error"):
                 detail["status"], detail["reason"] = "error", result["error"]
             else:
