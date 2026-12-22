@@ -364,12 +364,20 @@ def create_server(app: Escanor, store: SessionStore, speech: Any | None, local_a
             "quiet_until": paused.strftime("%H:%M") if paused and paused > datetime.now() else None,
             "dj": dj.status() if dj is not None else None,
             "voice": voice_info(),
+            "overlay": sensors.connected,
+            "camera": sensors.camera or None,
         })
 
     def stop_desktop() -> None:
         stopper = app.services.get("desktop_stop")
         if stopper is not None:
             stopper()
+
+    @web.post("/api/camera/lab")
+    async def camera_lab(seconds: float = 40) -> JSONResponse:
+        """Tuning: the menubar logs per-frame face counts and hand joints (numbers, no images)."""
+        ok = await sensors.send({"type": "lab", "seconds": seconds})
+        return JSONResponse({"ok": ok}, status_code=200 if ok else 409)
 
     @web.post("/api/interrupt")
     def interrupt_speech() -> JSONResponse:
@@ -416,6 +424,59 @@ def create_server(app: Escanor, store: SessionStore, speech: Any | None, local_a
         return {"ok": True, "heard": text}
 
     talk.on_timeout = finish_talk
+
+    # ---- the camera's events (desktop/camera.py in the menubar; desktop-agent Phase 4) ----
+
+    away = {"since": None}
+
+    def note(event: str, text: str) -> str:
+        """Each camera event shows up on the Traces page as a small entry."""
+        import time as _time
+        trace = telemetry.new_trace_id()
+        telemetry.record_event(trace, "camera", event)
+        telemetry.record_turn({"trace_id": trace, "started_at": telemetry._iso(_time.time()), "source": "camera",
+                               "model": "", "text": text, "duration_ms": 0, "steps": 0, "tools": 0, "outcome": "stop"})
+        return trace
+
+    async def on_presence(message: dict) -> None:
+        import time as _time
+        state = message.get("state")
+        if message.get("resync"):
+            return            # the menubar re-stating presence after reconnecting: nothing changed
+        note(f"presence: {state}", "you arrived" if state == "arrived" else "you left")
+        proactive = app.services.get("proactive")
+        if state == "left":
+            away["since"] = _time.time()
+            if proactive is not None:
+                proactive.pause(24 * 60)          # quiet until you're back
+        elif state == "arrived":
+            since, away["since"] = away["since"], None
+            if proactive is not None and since is not None:
+                proactive.paused_until = None
+            minutes = float(app.settings["camera"].get("welcome_back_after_minutes", 5))
+            if since is not None and _time.time() - since >= minutes * 60 and local_audio is not None:
+                local_audio.say(line("welcome_back"))
+
+    async def on_gesture(message: dict) -> None:
+        gesture = message.get("gesture")
+        if sensors.gestures_muted():          # you're showing the camera something (D-B10)
+            note(f"gesture ignored: {gesture}", f"gesture ignored while showing the camera: {gesture}")
+            return
+        note(f"gesture: {gesture}", f"gesture: {gesture}")
+        if gesture == "open_palm":
+            await stop_everything(message)
+        elif gesture == "thumbs_up":
+            hub.answer_pending(True)
+        elif gesture == "wave" and speech is not None and local_audio is not None:
+            await local_audio.say(line("wave"))
+            text = await hear_once(open_mic, speech.transcribe)
+            if text:
+                session = hub.session("latest")
+                await hub.broadcast(session.id, {"type": "user", "text": text})
+                await hub.start(session.id, run(session, text, local_audio, desk_confirmer(session), "wave"))
+
+    sensors.on("presence", on_presence)
+    sensors.on("gesture", on_gesture)
 
     @web.post("/api/talk/stop")
     async def talk_stop() -> JSONResponse:

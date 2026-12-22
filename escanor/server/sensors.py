@@ -30,6 +30,9 @@ Handler = Callable[[dict], Awaitable[None] | None]
 
 class SensorHub:
     def __init__(self) -> None:
+        self._photos: dict[str, "concurrent.futures.Future"] = {}
+        self.camera: dict = {}            # the menubar camera's latest health report
+        self.gestures_muted_until = 0.0   # time.monotonic(): while you show the camera something
         self._clients: list[Callable[[dict], Awaitable[None]]] = []
         self.pids: set[int] = set()
         self.handlers: dict[str, list[Handler]] = {}
@@ -73,7 +76,43 @@ class SensorHub:
         except Exception:  # noqa: BLE001
             return False
 
+    def request_photo(self, timeout: float = 8.0) -> dict:
+        """Ask the menubar's camera for one photo (from a tool's thread). Returns
+        {"path"} or {"error"}."""
+        import concurrent.futures
+        import time
+        import uuid
+        # Holding something up to the camera looks like an open palm (= stop): mute gestures while you show it.
+        self.gestures_muted_until = time.monotonic() + timeout + 15
+        request_id = uuid.uuid4().hex[:10]
+        future: concurrent.futures.Future = concurrent.futures.Future()
+        self._photos[request_id] = future
+        try:
+            if not self.send_threadsafe({"type": "photo", "id": request_id}):
+                return {"error": "the menubar isn't running (start Escanor with `open -a Escanor`)"}
+            return future.result(timeout)
+        except concurrent.futures.TimeoutError:
+            return {"error": f"no photo within {timeout:.0f} s"}
+        finally:
+            self._photos.pop(request_id, None)
+            self.gestures_muted_until = time.monotonic() + 15
+
+    def gestures_muted(self) -> bool:
+        import time
+        return time.monotonic() < self.gestures_muted_until
+
+    def photo_result(self, message: dict) -> None:
+        future = self._photos.get(str(message.get("id")))
+        if future is not None and not future.done():
+            future.set_result(message)
+
     async def receive(self, message: dict) -> None:
+        if message.get("type") == "photo_result":
+            self.photo_result(message)
+            return
+        if message.get("type") == "camera_status":
+            self.camera = {k: v for k, v in message.items() if k != "type"}
+            return
         for handler in self.handlers.get(message.get("type", ""), []):
             try:
                 result = handler(message)

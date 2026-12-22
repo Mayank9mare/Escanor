@@ -190,6 +190,14 @@ DEFAULTS: dict[str, Any] = {
         # written on the screen is not a switch.
         "floors": {"passwords": True, "payments": True, "security_settings": True, "shells": True},
     },
+    "camera": {
+        # The Mac's camera (desktop/camera.py, in the menubar). Photos only when you ask.
+        "enabled": True,
+        # Presence + gestures keep the camera on (green light) while switched on; menubar toggle.
+        "watch": False,
+        "away_after_seconds": 90,            # no face this long = you've left
+        "welcome_back_after_minutes": 5,     # greet you if you were away at least this long
+    },
     "telemetry": {
         # Traces stay in ~/.escanor/telemetry.db (`escanor trace`, the HUD's Traces page).
         # export = "otlp" also sends each turn to an OpenTelemetry endpoint (export.py).

@@ -41,3 +41,22 @@
 
 ### ~~D-B9. A tool with `group = None` hung every turn in a test~~
 - **Fixed:** use_computer is a core tool (the line was removed).
+
+### ~~D-B11. The camera's first "arrived" was lost when the menubar's link wasn't up yet~~
+- **Fixed:** the menubar re-states presence (marked `resync`, no greeting) and its camera health on every (re)connect;
+  a 15 s heartbeat puts camera health in `/api/status` and `escanor doctor`.
+
+### ~~D-B12. Palm and wave weren't recognised; a wave was read as a stop sign~~
+- **Found:** live test (thumbs-up ✓, palm ✗, wave ✗) · **Data:** a 40 s camera lab (`POST /api/camera/lab`: per-frame
+  face count + hand joints, no images), kept as `tests/fixtures/camera-lab-2026-12-22.jsonl`.
+- **Root causes:** x not corrected for the 4:3 frame; "spread fingers" required (people show a palm with fingers
+  together); one 0.0-confidence joint discarded the frame; at ~4 fps a wave is a sideways drift, so a moving palm hit the
+  stop rule; one blurred frame reset the wave.
+- **Fix:** aspect-corrected, whole-hand confidence, palm = 4 fingers extended; stop needs a *still* palm for ~1 s; a
+  palm travelling > 0.12 in 2 s is a wave. **Test:** the recording replays to exactly thumbs-up, open palm, wave.
+
+### ~~D-B10. Holding something up to the camera stopped Escanor mid-answer~~
+- **Severity:** HIGH · **Found:** live "what am I holding?": the open hand holding the phone was a stop sign, which
+  cancelled the turn while Gemini was answering.
+- **Fix:** gestures are muted while a requested photo is taken and read, and for 15 s after (ignored gestures still
+  appear on the Traces page). **Test:** `test_gestures_are_muted_while_you_show_the_camera_something`

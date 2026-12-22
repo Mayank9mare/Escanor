@@ -99,6 +99,16 @@ LINES = {
         "afternoon": "Right, about your question.",
         "night": "Um, about what you asked...",
     },
+    "welcome_back": {
+        "dawn": "Ah, you're back. Good morning.",
+        "day": "You return. Welcome back.",
+        "noon": "You return to the presence of The One. Welcome back.",
+        "afternoon": "Welcome back.",
+        "night": "Oh, welcome back. I kept things quiet while you were gone.",
+    },
+    "wave": {
+        "dawn": "Yes?", "day": "Yes?", "noon": "Speak.", "afternoon": "Yes?", "night": "Oh, yes?",
+    },
     "voice_switched": {
         "dawn": "Very well. I shall speak like this.",
         "day": "Very well. Hear me now.",

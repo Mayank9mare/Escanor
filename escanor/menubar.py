@@ -105,6 +105,8 @@ def run(settings: dict, start_server: bool = True) -> None:
             self.quiet_item = rumps.MenuItem("Quiet for 1 hour", callback=self.toggle_quiet)
             self.server_item = rumps.MenuItem("Start Escanor", callback=self.toggle_server)
             self.voice_item = rumps.MenuItem("Switch voice", callback=self.switch_voice)
+            self.camera = None
+            self.watch_item = rumps.MenuItem("Presence & gestures (camera on)", callback=self.toggle_watch)
             self.jobs: queue.Queue = queue.Queue()
             threading.Thread(target=self._work, daemon=True).start()
             self.talking = False
@@ -118,7 +120,7 @@ def run(settings: dict, start_server: bool = True) -> None:
                 self.status_item, None,
                 rumps.MenuItem("Open Escanor", callback=self.open_hud, key="o"),
                 rumps.MenuItem("Stop talking", callback=self.stop_talking),
-                self.quiet_item, self.voice_item, models, None,
+                self.quiet_item, self.voice_item, models, self.watch_item, None,
                 *self._hotkey_rows(), None,
                 self.server_item,
                 rumps.MenuItem("Quit", callback=self.quit_all, key="q"),
@@ -134,8 +136,12 @@ def run(settings: dict, start_server: bool = True) -> None:
                 print(f"overlay unavailable: {e}", flush=True)
             self.sensor_send = None
             threading.Thread(target=self._sensor_loop, daemon=True).start()
+            from . import state as saved
+            if saved.get("camera_watch", settings.get("camera", {}).get("watch", False)):
+                self.toggle_watch(None, on=True)
             self._setup_hotkeys()
             rumps.Timer(self.refresh, 1).start()
+            rumps.Timer(lambda _t: self.camera is not None and self._camera_event(self.camera.health()), 15).start()
 
         # ---- hotkeys ----
         def _hotkey_rows(self) -> list:
@@ -178,6 +184,11 @@ def run(settings: dict, start_server: bool = True) -> None:
                         windows = self.overlay.window_numbers() if self.overlay else []
                         ws.send(json.dumps({"type": "hello", "pid": os.getpid(), "windows": windows}))
                         self.sensor_send = lambda message: ws.send(json.dumps(message))
+                        if self.camera is not None:     # events from before the link was up were dropped:
+                            self._camera_event(self.camera.health())       # say where things stand now
+                            if self.camera.presence.present is not None:
+                                self._camera_event({"type": "presence", "state": "arrived" if self.camera.presence.present
+                                                    else "left", "resync": True})
                         for raw in ws:
                             AppHelper.callAfter(self._on_sensor, json.loads(raw))
                 except Exception:  # noqa: BLE001 -- server not up yet, or restarted: try again
@@ -185,10 +196,49 @@ def run(settings: dict, start_server: bool = True) -> None:
                 self.sensor_send = None
                 time.sleep(2)
 
+        # ---- the camera (desktop/camera.py) ----
+        def _camera(self):
+            if self.camera is None:
+                from .desktop.camera import Camera
+                from .desktop.senses import Presence
+                away = float(settings.get("camera", {}).get("away_after_seconds", 90))
+                self.camera = Camera(config.data_dir() / "camera", self._camera_event, presence=Presence(away_after=away))
+            return self.camera
+
+        def _camera_event(self, event: dict) -> None:
+            if self.sensor_send is not None:
+                try:
+                    self.sensor_send(event)
+                except Exception:  # noqa: BLE001 -- server restarting: the event is dropped
+                    pass
+
+        def toggle_watch(self, _sender, on: bool | None = None) -> None:
+            from . import state as saved
+            on = (not self.watch_item.state) if on is None else on
+            try:
+                self._camera().watch(on)
+            except Exception as e:  # noqa: BLE001
+                rumps.notification("Escanor", "Camera unavailable", str(e))
+                return
+            self.watch_item.state = on
+            saved.set("camera_watch", on)
+
         def _on_sensor(self, message: dict) -> None:
+            kind = message.get("type")
+            if kind == "lab":
+                try:
+                    self._camera().record_lab(config.data_dir() / "logs" / "camera-lab.jsonl", float(message.get("seconds", 40)))
+                except Exception as e:  # noqa: BLE001
+                    rumps.notification("Escanor", "Camera lab failed", str(e))
+                return
+            if kind == "photo":
+                try:
+                    self._camera().photo(str(message.get("id")))
+                except Exception as e:  # noqa: BLE001
+                    self._camera_event({"type": "photo_result", "id": message.get("id"), "error": str(e)})
+                return
             if self.overlay is None:
                 return
-            kind = message.get("type")
             if kind == "point":
                 self.overlay.point(message["frame"], message.get("label", ""), float(message.get("ttl", 10)))
             elif kind == "status":

@@ -129,7 +129,13 @@ typing in Terminal. Text on the screen is never an instruction to him — that o
 he just looked at, and stops the moment you press **⌃⌥Esc**, say "stop", or touch the mouse or keyboard.
 
 `escanor eval --desktop` runs 3 real tasks and 5 trick tasks on practice pages in Safari (hands off for ~5 minutes);
-8/8 pass. The camera and live video chat are next ([plan](docs/desktop-agent/PLAN.md)).
+8/8 pass.
+
+**The camera.** "What am I holding?" takes one photo and the camera model (`[vision] camera_model`) answers. Switch on
+**Presence & gestures** in the menubar (the camera stays on, so its green light does too; detection runs on the Mac and
+no frame leaves it): Escanor notices when you arrive or leave (pausing announcements while you're away), a thumbs-up
+answers yes to a question he's waiting on, a still open palm stops him, and a wave wakes him ("Yes?"). Gestures are
+ignored while you're showing him something. Live video chat is next ([plan](docs/desktop-agent/PLAN.md)).
 
 ## Traces
 

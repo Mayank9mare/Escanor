@@ -90,6 +90,15 @@ class Hub:
         """To every page whose speech plays on the Mac (speaking, lip-sync, listening)."""
         await self._send([v for v in self._viewers if v.local_speech], message)
 
+    def answer_pending(self, approved: bool) -> bool:
+        """A thumbs-up (or palm) for the oldest confirmation a page is showing. False if none."""
+        for viewer in self._viewers:
+            pending = getattr(viewer.confirmer, "pending", None) or {}
+            for request_id in sorted(pending):
+                viewer.confirmer.answer(request_id, approved)
+                return True
+        return False
+
     async def wait_for_viewer(self, session_id: int, timeout: float) -> bool:
         """Wait (up to `timeout` s) for a page to open this conversation."""
         deadline = asyncio.get_running_loop().time() + timeout

@@ -243,6 +243,10 @@ def install_assistant(escanor: Escanor) -> None:
                                front_bundle=lambda: frontmost().bundle)
         escanor.agent.tools.add(UseComputerTool(make_desktop_task, escanor.settings, escanor.services))
         escanor.agent.tools.add(SetDesktopModeTool())
+        if escanor.settings["camera"].get("enabled", True):
+            from .desktop.tools import LookAtCameraTool
+            escanor.agent.tools.add(LookAtCameraTool(
+                sensors, lambda: vision.build(escanor.settings, "camera_model", build_model)))
     escanor.services.update(apple=apple, timers=timers, briefing=briefing)
     if escanor.settings["proactive"]["enabled"]:
         install_proactive(escanor, apple, timers)

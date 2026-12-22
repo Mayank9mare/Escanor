@@ -1,7 +1,7 @@
 # Desktop agent: flow
 
 Where it starts, what calls what, how it ends. Built: Phase 1 (seeing). Planned: the rest ([PLAN.md](PLAN.md)).
-Last synced: Phase 3, 2026-12-22.
+Last synced: Phase 4, 2026-12-22.
 
 ## Entrypoints
 
@@ -13,7 +13,9 @@ Last synced: Phase 3, 2026-12-22.
 | A2b | ⌃⌥Esc | menubar → `{"type":"stop"}` → server: stop desktop task, interrupt speech, cancel the turn, clear the overlay | **built** |
 | A3 | "do … for me" | `use_computer` → [DesktopTask.run](../../escanor/desktop/loop.py): look → screen-model plan (JSON, ≤4 actions) → per action: front app still the looked-at app? element still there? → [floors](../../escanor/desktop/floors.py) (live target) → overlay ring → [Executor](../../escanor/desktop/act.py) → next look | **built** |
 | A3b | `escanor eval --desktop` | [desktop/evals.py](../../escanor/desktop/evals.py) → Safari + `/sandbox/<page>` → `POST /api/desktop/task` → graded on `/sandbox/results` + the trace | **built** |
-| A4–A6 | camera: look, presence, gestures | menubar camera → `/ws/sensors` | planned (Phase 4) |
+| A4 | "what am I holding?" | `look_at_camera` → `SensorHub.request_photo` → menubar [Camera.photo](../../escanor/desktop/camera.py) → `photo_result` → camera model | **built** |
+| A5 | you sit down / walk away | menubar Camera (Vision faces, ~4 fps) → [Presence](../../escanor/desktop/senses.py) → `presence` → greet / pause proactive | **built** (live events not yet observed) |
+| A6 | thumbs-up / still palm / wave | Camera (hand pose) → [classify + Gestures](../../escanor/desktop/senses.py) → `gesture` → answer pending confirmation / stop everything / "Yes?" and listen | **built** (muted while showing the camera something) |
 | A7 | "let's video chat" | Gemini Live, transcript → Piper | planned (Phase 5) |
 
 ## One look (A1), step by step — each step is a span in the turn's trace

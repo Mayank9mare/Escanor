@@ -4,7 +4,7 @@ Escanor sees your screen and acts on it, sees you through the webcam, and holds 
 Inspired by [Dive Makeup](https://github.com/web-casa/divemakeup) (an open-source take on OpenAI's Skydive):
 point at things on screen while talking you through, or do the task itself.
 
-**Status:** Phase 0 ✓ · Phase 1 ✓ · Phase 2 ✓ · Phase 3 ✓ (2026-12-22) · next: Phase 4 (camera) · **Date:** 2026-12-22 · Living docs: [decision.md](decision.md) ·
+**Status:** Phase 0 ✓ · Phase 1 ✓ · Phase 2 ✓ · Phase 3 ✓ · Phase 4 ✓ (2026-12-22) · next: Phase 5 (live video chat) · **Date:** 2026-12-22 · Living docs: [decision.md](decision.md) ·
 [flow.md](flow.md) · [review.md](review.md) · [bugs.md](bugs.md)
 
 ## What you asked for
@@ -143,6 +143,10 @@ the wrong app (the Claude chat) when focus changed mid-task: fixed by pinning ev
 | 4.4 | Gestures: hand pose (Vision) → thumbs-up answers yes to a pending confirmation, open palm stops talking and stops actions, a wave wakes Escanor; held for about 0.5 s to count | gestures.py |
 
 **Gate:** presence and gestures tested at your desk **[YOU]**: under 1 false trigger an hour, CPU under 10 %.
+**2026-12-22, at the desk:** "what am I holding?" → "a smartphone in your hands" ✓; thumbs-up ✓ live; open palm ✓ live;
+wave ✓ on the recorded session (replay test); faces in 153/157 frames. Tuned on a recorded "camera lab" session (joint
+numbers only). Found D-B10 (showing an object = open palm = stop). Not yet measured: false triggers per hour, live
+arrive/leave events, CPU over a long run.
 
 ### Phase 5: live video chat
 

@@ -191,7 +191,17 @@ def _server(settings: dict) -> list[Check]:
     try:
         with urllib.request.urlopen(url, timeout=1.5) as response:
             status = json.loads(response.read())
-        return [Check(OK, "server", f"running on {status.get('model')}")]
+        out = [Check(OK, "server", f"running on {status.get('model')}")]
+        if "overlay" in status:
+            out.append(Check(OK if status["overlay"] else WARN, "menubar link",
+                             "connected (overlay, camera)" if status["overlay"] else "not connected: `open -a Escanor`"))
+        camera = status.get("camera") or {}
+        if camera.get("watching"):
+            healthy = camera.get("detections", 0) > 0
+            out.append(Check(OK if healthy else WARN, "camera presence",
+                             f"{camera.get('detections', 0)} frames checked, faces in {camera.get('faces_seen', 0)}, "
+                             f"present={camera.get('present')}" + ("" if healthy else " — no frames yet")))
+        return out
     except (OSError, ValueError):
         return [Check(WARN, "server", "not running (escanor serve, or escanor menubar)")]
 
