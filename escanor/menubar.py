@@ -107,6 +107,7 @@ def run(settings: dict, start_server: bool = True) -> None:
             self.voice_item = rumps.MenuItem("Switch voice", callback=self.switch_voice)
             self.camera = None
             self.watch_item = rumps.MenuItem("Presence & gestures (camera on)", callback=self.toggle_watch)
+            self.live_item = rumps.MenuItem("Start video chat", callback=self.toggle_live)
             self.jobs: queue.Queue = queue.Queue()
             threading.Thread(target=self._work, daemon=True).start()
             self.talking = False
@@ -120,7 +121,7 @@ def run(settings: dict, start_server: bool = True) -> None:
                 self.status_item, None,
                 rumps.MenuItem("Open Escanor", callback=self.open_hud, key="o"),
                 rumps.MenuItem("Stop talking", callback=self.stop_talking),
-                self.quiet_item, self.voice_item, models, self.watch_item, None,
+                self.quiet_item, self.voice_item, models, self.watch_item, self.live_item, None,
                 *self._hotkey_rows(), None,
                 self.server_item,
                 rumps.MenuItem("Quit", callback=self.quit_all, key="q"),
@@ -212,6 +213,11 @@ def run(settings: dict, start_server: bool = True) -> None:
                 except Exception:  # noqa: BLE001 -- server restarting: the event is dropped
                     pass
 
+        def toggle_live(self, _sender) -> None:
+            live = bool(self.last and (self.last.get("live") or {}).get("on"))
+            self.jobs.put(lambda: self._check(client.post("/api/live/stop" if live else "/api/live/start", timeout=20),
+                                              "Video chat"))
+
         def toggle_watch(self, _sender, on: bool | None = None) -> None:
             from . import state as saved
             on = (not self.watch_item.state) if on is None else on
@@ -225,6 +231,12 @@ def run(settings: dict, start_server: bool = True) -> None:
 
         def _on_sensor(self, message: dict) -> None:
             kind = message.get("type")
+            if kind == "stream":
+                try:
+                    self._camera().stream(float(message.get("fps", 0)))
+                except Exception as e:  # noqa: BLE001
+                    rumps.notification("Escanor", "Camera unavailable", str(e))
+                return
             if kind == "lab":
                 try:
                     self._camera().record_lab(config.data_dir() / "logs" / "camera-lab.jsonl", float(message.get("seconds", 40)))
@@ -371,6 +383,8 @@ def run(settings: dict, start_server: bool = True) -> None:
             if status.get("quiet_until"):
                 line += f" · quiet until {status['quiet_until']}"
             self.status_item.title = line
+            live = status.get("live") or {}
+            self.live_item.title = "End video chat" if live.get("on") else "Start video chat"
             voice = status.get("voice") or {}
             if voice.get("available"):
                 self.voice_item.title = f"Voice: {voice['label']}  →  switch to {voice['next_label']}"

@@ -139,10 +139,13 @@ def create_server(app: Escanor, store: SessionStore, speech: Any | None, local_a
     web.state.sensors = sensors
 
     async def stop_everything(_message: dict) -> None:
-        """⌃⌥Esc (or, later, an open palm): stop acting, stop talking, end the turn."""
+        """⌃⌥Esc (or an open palm): stop acting, stop talking, end the turn and any video chat."""
         stopper = app.services.get("desktop_stop")
         if stopper is not None:
             stopper()
+        live_chat = app.services.get("live")
+        if live_chat is not None and live_chat.on:
+            await live_chat.stop("stopped (⌃⌥Esc or palm)")
         if local_audio is not None:
             local_audio.interrupt()
         latest = store.latest_id()
@@ -365,6 +368,7 @@ def create_server(app: Escanor, store: SessionStore, speech: Any | None, local_a
             "dj": dj.status() if dj is not None else None,
             "voice": voice_info(),
             "overlay": sensors.connected,
+            "live": app.services["live"].status() if app.services.get("live") else None,
             "camera": sensors.camera or None,
         })
 
@@ -477,6 +481,21 @@ def create_server(app: Escanor, store: SessionStore, speech: Any | None, local_a
 
     sensors.on("presence", on_presence)
     sensors.on("gesture", on_gesture)
+
+    # ---- live video chat (live/; desktop-agent Phase 5) ----
+
+    from ..live.manager import LiveManager
+    live = LiveManager(app, hub, local_audio, sensors, open_mic, desk_confirmer, app.settings)
+    app.services["live"] = live
+
+    @web.post("/api/live/start")
+    async def live_start() -> JSONResponse:
+        message = await live.start()
+        return JSONResponse({"ok": live.on, "message": message}, status_code=200 if live.on else 409)
+
+    @web.post("/api/live/stop")
+    async def live_stop() -> JSONResponse:
+        return JSONResponse({"ok": True, "message": await live.stop()})
 
     @web.post("/api/talk/stop")
     async def talk_stop() -> JSONResponse:

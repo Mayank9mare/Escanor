@@ -244,7 +244,8 @@ def install_assistant(escanor: Escanor) -> None:
         escanor.agent.tools.add(UseComputerTool(make_desktop_task, escanor.settings, escanor.services))
         escanor.agent.tools.add(SetDesktopModeTool())
         if escanor.settings["camera"].get("enabled", True):
-            from .desktop.tools import LookAtCameraTool
+            from .desktop.tools import LookAtCameraTool, VideoChatTool
+            escanor.agent.tools.add(VideoChatTool(escanor.services))
             escanor.agent.tools.add(LookAtCameraTool(
                 sensors, lambda: vision.build(escanor.settings, "camera_model", build_model)))
     escanor.services.update(apple=apple, timers=timers, briefing=briefing)

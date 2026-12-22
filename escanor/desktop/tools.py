@@ -17,7 +17,7 @@ import re
 from typing import Callable
 from .. import telemetry, vision
 from ..models.base import Model
-from ..tools.base import READ, Tool, ToolResult
+from ..tools.base import READ, AsyncTool, Tool, ToolResult
 from .observe import Observer, Paused
 
 SYSTEM = """\
@@ -265,3 +265,22 @@ class LookAtCameraTool(Tool):
             return ToolResult(ok=False, output=f"I took the photo, but the camera model ({spec}) didn't answer: {str(e)[:160]}")
         return ToolResult(ok=True, output=f"Looked through the camera (via {spec}):\n{answer}",
                           data={"image": result["path"]})
+
+
+class VideoChatTool(AsyncTool):
+    name = "video_chat"
+    description = ("Start or end a live video chat: a continuous voice conversation in which you also see the user "
+                   "through the camera. Use 'start' when they ask for a video call or want you to watch something live.")
+    input_schema = {"type": "object", "properties": {"action": {"type": "string", "enum": ["start", "stop"]}},
+                    "required": ["action"]}
+    side_effect = READ
+
+    def __init__(self, services: dict):
+        self._services = services
+
+    async def run_async(self, action: str) -> ToolResult:
+        live = self._services.get("live")
+        if live is None:
+            return ToolResult(ok=False, output="Video chat needs `escanor serve` inside Escanor.app (open -a Escanor).")
+        message = await (live.start() if action == "start" else live.stop())
+        return ToolResult(ok=True, output=message)

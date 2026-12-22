@@ -198,6 +198,12 @@ DEFAULTS: dict[str, Any] = {
         "away_after_seconds": 90,            # no face this long = you've left
         "welcome_back_after_minutes": 5,     # greet you if you were away at least this long
     },
+    "live": {
+        # Live video chat (live/): Gemini Live, its transcript spoken in Escanor's voice.
+        "max_minutes": 15,        # per chat
+        "daily_minutes": 60,      # per day (it streams continuously)
+        "video_fps": 1,           # camera frames a second
+    },
     "telemetry": {
         # Traces stay in ~/.escanor/telemetry.db (`escanor trace`, the HUD's Traces page).
         # export = "otlp" also sends each turn to an OpenTelemetry endpoint (export.py).

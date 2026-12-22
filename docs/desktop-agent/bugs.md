@@ -60,3 +60,16 @@
   cancelled the turn while Gemini was answering.
 - **Fix:** gestures are muted while a requested photo is taken and read, and for 15 s after (ignored gestures still
   appear on the Traces page). **Test:** `test_gestures_are_muted_while_you_show_the_camera_something`
+
+### ~~D-B13. Live chat: audio flowed but Gemini never answered~~
+- **Found:** first live test (70 s, 0 exchanges); instrumentation showed 100 audio chunks sent and only
+  `voiceActivity` back. **Root cause:** Gemini's automatic voice detection never closed the turn (room noise).
+- **Fix:** Escanor marks turns itself (`activityStart`/`activityEnd` from the hands-free speech detector, automatic
+  detection disabled) and sends only speech. **Test:** `test_turns_are_marked_by_escanor_not_gemini`; live: answers in ~3 s.
+
+### D-B14. Live chat and wave-to-listen answer anyone talking nearby — OPEN
+- **Severity:** MEDIUM · **Found:** live test: the heard text was a nearby Hindi conversation ("… split wise par dal
+  dena"), and Escanor answered it; after waves, background speech became odd questions.
+- **Why:** the energy-based speech detector can't tell the user's voice from other people or a video.
+- **Options:** (1) hold-to-talk during live chat (⌃⌥Space) — simplest, exact; (2) only send speech while the camera sees
+  the user facing it; (3) speaker verification (a voice print) — the deferred "only your voice" feature.

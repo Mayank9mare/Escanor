@@ -1,7 +1,7 @@
 # Desktop agent: flow
 
 Where it starts, what calls what, how it ends. Built: Phase 1 (seeing). Planned: the rest ([PLAN.md](PLAN.md)).
-Last synced: Phase 4, 2026-12-22.
+Last synced: Phase 5, 2026-12-22.
 
 ## Entrypoints
 
@@ -16,7 +16,7 @@ Last synced: Phase 4, 2026-12-22.
 | A4 | "what am I holding?" | `look_at_camera` → `SensorHub.request_photo` → menubar [Camera.photo](../../escanor/desktop/camera.py) → `photo_result` → camera model | **built** |
 | A5 | you sit down / walk away | menubar Camera (Vision faces, ~4 fps) → [Presence](../../escanor/desktop/senses.py) → `presence` → greet / pause proactive | **built** (live events not yet observed) |
 | A6 | thumbs-up / still palm / wave | Camera (hand pose) → [classify + Gestures](../../escanor/desktop/senses.py) → `gesture` → answer pending confirmation / stop everything / "Yes?" and listen | **built** (muted while showing the camera something) |
-| A7 | "let's video chat" | Gemini Live, transcript → Piper | planned (Phase 5) |
+| A7 | "let's video chat" / menubar / `POST /api/live/start` | `video_chat` → [LiveManager.start](../../escanor/live/manager.py): menubar camera `stream` 1 fps → `frame` events; mic → EnergyVAD → activityStart/audio/activityEnd → [LiveSession](../../escanor/live/session.py) → Gemini Live → outputTranscription → SentenceChunker → AudioOut (Escanor's voice); toolCall → permission gate → toolResponse; transcript into the conversation (HUD) | **built** |
 
 ## One look (A1), step by step — each step is a span in the turn's trace
 

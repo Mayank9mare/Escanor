@@ -74,6 +74,10 @@ Escanor keeps his voice. Measured with a spoken question + one image: first tran
 (gemini-3.1-flash-live-preview), 2.4 s (gemini-3.8-live, gemini-4-live); all three described the image correctly.
 Gemini's own voice (no Piper step) stays an option (PLAN 5.4).
 
+**Update (Phase 5):** turn-taking is Escanor's, not Gemini's: automatic activity detection is disabled and the mic
+loop sends `activityStart`/`activityEnd` from the local speech detector (D-B13). Measured with the user: first words
+≈3.0 s after they stop talking.
+
 ---
 
 ## D6. Vision models are switchable per role; Gemini is the default

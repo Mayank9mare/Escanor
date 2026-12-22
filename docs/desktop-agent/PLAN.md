@@ -4,7 +4,7 @@ Escanor sees your screen and acts on it, sees you through the webcam, and holds 
 Inspired by [Dive Makeup](https://github.com/web-casa/divemakeup) (an open-source take on OpenAI's Skydive):
 point at things on screen while talking you through, or do the task itself.
 
-**Status:** Phase 0 ✓ · Phase 1 ✓ · Phase 2 ✓ · Phase 3 ✓ · Phase 4 ✓ (2026-12-22) · next: Phase 5 (live video chat) · **Date:** 2026-12-22 · Living docs: [decision.md](decision.md) ·
+**Status:** Phase 0 ✓ · Phase 1 ✓ · Phase 2 ✓ · Phase 3 ✓ · Phase 4 ✓ · Phase 5 ✓ (2026-12-22) · next: Phase 6 (proof and polish) · **Date:** 2026-12-22 · Living docs: [decision.md](decision.md) ·
 [flow.md](flow.md) · [review.md](review.md) · [bugs.md](bugs.md)
 
 ## What you asked for
@@ -158,6 +158,9 @@ arrive/leave events, CPU over a long run.
 | 5.4 | Option: Gemini's own voice (lower latency, but not Escanor's voice) | config |
 
 **Gate:** a 5-minute live chat **[YOU]**; reply latency recorded in traces.
+**2026-12-22:** self-test (a spoken question played through the speakers) → get_time tool → answer, first words 2.9 s;
+with the user (65 s): 3 exchanges, avg first words 3.0 s, 61 frames, tools working. **Open:** it answers whoever speaks
+nearby (the heard text was a nearby Hindi conversation) — D-B14. The 5-minute run is not done yet.
 
 ### Phase 6: proof and polish
 

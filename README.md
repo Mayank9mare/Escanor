@@ -135,7 +135,13 @@ he just looked at, and stops the moment you press **⌃⌥Esc**, say "stop", or 
 **Presence & gestures** in the menubar (the camera stays on, so its green light does too; detection runs on the Mac and
 no frame leaves it): Escanor notices when you arrive or leave (pausing announcements while you're away), a thumbs-up
 answers yes to a question he's waiting on, a still open palm stops him, and a wave wakes him ("Yes?"). Gestures are
-ignored while you're showing him something. Live video chat is next ([plan](docs/desktop-agent/PLAN.md)).
+ignored while you're showing him something.
+
+**Live video chat.** "Let's video chat" (or **Start video chat** in the menubar) opens a continuous conversation with
+Gemini Live that also sees you through the camera (1 frame a second). Escanor speaks its answers in his own voice, uses
+his tools mid-conversation (same permission rules), and the transcript lands in the HUD. ⌃⌥Esc, an open palm or
+"End video chat" ends it; `[live] max_minutes` (15) and `daily_minutes` (60) cap it. It answers anyone talking nearby
+for now (a known issue). See the [plan](docs/desktop-agent/PLAN.md).
 
 ## Traces
 

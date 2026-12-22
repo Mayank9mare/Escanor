@@ -50,6 +50,8 @@ class Camera:
         self.faces_seen = 0          # of those, with a face
         self.last_gesture = ""
         self._lab: tuple[Path, float] | None = None      # (file, until): per-frame numbers for tuning, no images
+        self.stream_fps = 0.0                            # live video chat: frames sent to the server (in memory only)
+        self._last_streamed = 0.0
         camera = self
 
         class Delegate(NSObject):
@@ -122,9 +124,16 @@ class Camera:
                 self.on_event({"type": "photo_result", "id": request_id, "path": str(path)})
             except Exception as e:  # noqa: BLE001
                 self.on_event({"type": "photo_result", "id": request_id, "error": str(e)})
-            if not self._photos and not self.watching:
+            if not self._photos and not self.watching and not self.stream_fps:
                 self._stop()
                 return
+        if self.stream_fps > 0 and now - self._last_streamed >= 1 / self.stream_fps:
+            self._last_streamed = now
+            try:
+                import base64
+                self.on_event({"type": "frame", "jpeg": base64.b64encode(self._jpeg(pixels)).decode()})
+            except Exception:  # noqa: BLE001
+                pass
         if self.watching and self._frames % self.detect_every == 0:
             try:
                 self._detect(pixels, now)
@@ -186,6 +195,25 @@ class Camera:
         if gesture:
             self.last_gesture = gesture
             self.on_event({"type": "gesture", "gesture": gesture})
+
+    def stream(self, fps: float) -> None:
+        """Live video chat: send a small JPEG `fps` times a second (0 = stop). Not saved anywhere."""
+        self.stream_fps = fps
+        if fps > 0:
+            self._start()
+        elif not self.watching and not self._photos:
+            self._stop()
+
+    def _jpeg(self, pixels) -> bytes:
+        import Quartz
+        from Foundation import NSMutableData
+        image = Quartz.CIImage.imageWithCVPixelBuffer_(pixels)
+        cg_image = Quartz.CIContext.contextWithOptions_(None).createCGImage_fromRect_(image, image.extent())
+        data = NSMutableData.data()
+        destination = Quartz.CGImageDestinationCreateWithData(data, "public.jpeg", 1, None)
+        Quartz.CGImageDestinationAddImage(destination, cg_image, {Quartz.kCGImageDestinationLossyCompressionQuality: 0.6})
+        Quartz.CGImageDestinationFinalize(destination)
+        return bytes(data)
 
     def record_lab(self, path: Path, seconds: float) -> None:
         """Log every checked frame's face count and hand joints (numbers only) for `seconds`."""
