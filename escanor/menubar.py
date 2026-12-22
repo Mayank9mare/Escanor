@@ -347,6 +347,8 @@ def run(settings: dict, start_server: bool = True) -> None:
                 return
             self.talking = True
             self.title = ICONS["listening"]
+            if settings.get("camera", {}).get("view_while_talking", True):
+                self._show_preview("● Listening…")        # see yourself while you talk to him
             self.jobs.put(lambda: self._check(client.post("/api/talk/start", timeout=5), "Couldn't start listening"))
 
         def talk_up(self) -> None:
@@ -354,6 +356,10 @@ def run(settings: dict, start_server: bool = True) -> None:
                 return
             self.talking = False
             self.title = ICONS["thinking"]
+            if self.preview is not None and self.preview.visible:
+                from Foundation import NSTimer
+                NSTimer.scheduledTimerWithTimeInterval_repeats_block_(
+                    1.5, False, lambda t: None if self.talking else self._hide_preview())
             # transcribing can take a few seconds on a slow Mac
             self.jobs.put(lambda: self._check(client.post("/api/talk/stop", timeout=60), "Couldn't hear that"))
 
