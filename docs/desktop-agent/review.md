@@ -1,6 +1,6 @@
 # Desktop agent: review guide
 
-Phase 0 (spikes) and Phase 1 (seeing the screen). Read in this order.
+Phases 0–2 (spikes, seeing, pointing). Read in this order.
 
 | # | File | What to check |
 |---|---|---|
@@ -17,6 +17,12 @@ Phase 0 (spikes) and Phase 1 (seeing the screen). Read in this order.
 | 11 | [telemetry.py](../../escanor/telemetry.py) `current_trace`, agent | The turn's trace reaches tools on worker threads |
 | 12 | server `/api/traces/image`, traces.js | Screenshots shown on the Traces page; only files in ~/.escanor/screens |
 
+| 13 | [desktop/overlay.py](../../escanor/desktop/overlay.py) | Click-through, every Space, flipped coordinates per screen, one ring at a time, fades |
+| 14 | [server/sensors.py](../../escanor/server/sensors.py), `/ws/sensors` | Local programs only (no Origin); menubar pid joins capture exclusions |
+| 15 | menubar `_sensor_loop`, `stop_everything` | Reconnects every 2 s; draws on the main thread; ⌃⌥Esc |
+| 16 | `PointAtTool` | Points only at elements of a real look; says so when the overlay isn't running |
+
+- [ ] **VERIFY** "show me how to turn on dark mode" with System Settings open: a ring around Appearance.
 - [ ] **VERIFY** `open -a Escanor` (stop any `escanor serve` in a terminal first), then in the HUD: "what's on my screen?"
 - [ ] **VERIFY** `escanor trace` → the look's spans; the Traces page shows the numbered screenshot.
 

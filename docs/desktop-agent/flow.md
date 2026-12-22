@@ -1,7 +1,7 @@
 # Desktop agent: flow
 
 Where it starts, what calls what, how it ends. Built: Phase 1 (seeing). Planned: the rest ([PLAN.md](PLAN.md)).
-Last synced: Phase 1, 2026-12-22.
+Last synced: Phase 2, 2026-12-22.
 
 ## Entrypoints
 
@@ -9,7 +9,8 @@ Last synced: Phase 1, 2026-12-22.
 |---|---|---|---|
 | A1 | "what's on my screen?" / "where's the X?" | agent → `observe_screen` ([desktop/tools.py](../../escanor/desktop/tools.py)) → [Observer.observe](../../escanor/desktop/observe.py) → screen model ([vision.py](../../escanor/vision.py)) | **built** |
 | A1b | `escanor screen "question"` | relaunches inside Escanor.app (`--here`) → same tool, traced as source `screen-cli` | **built** |
-| A2 | "show me how to …" | guide loop: observe → `point_at` → overlay | planned (Phase 2) |
+| A2 | "show me how to …" | observe_screen → `point_at` ([desktop/tools.py](../../escanor/desktop/tools.py)) → SensorHub ([server/sensors.py](../../escanor/server/sensors.py)) → `/ws/sensors` → menubar → [Overlay](../../escanor/desktop/overlay.py); next step on the user's "done" | **built** |
+| A2b | ⌃⌥Esc | menubar → `{"type":"stop"}` → server: stop desktop task, interrupt speech, cancel the turn, clear the overlay | **built** |
 | A3 | "do … for me" | task loop: observe → propose → floors → act → verify | planned (Phase 3) |
 | A4–A6 | camera: look, presence, gestures | menubar camera → `/ws/sensors` | planned (Phase 4) |
 | A7 | "let's video chat" | Gemini Live, transcript → Piper | planned (Phase 5) |

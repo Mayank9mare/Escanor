@@ -168,6 +168,7 @@ DEFAULTS: dict[str, Any] = {
         # only option (+shift), so keep ctrl or cmd in them. "" turns one off.
         "talk": "ctrl+option+space",     # hold, speak, let go
         "explain": "ctrl+option+e",      # explain the selected text (or Finder file)
+        "stop": "ctrl+option+escape",    # stop: no more actions on screen, no more talking
         "explain_aloud": False,          # also speak the explanation, not just show it
     },
     "vision": {

@@ -14,9 +14,14 @@ starts, it starts `escanor serve` itself (logs in ~/.escanor/logs/).
 It only talks to 127.0.0.1, sending no Origin, so the server's
 cross-site check lets it through.
 
+It also draws Escanor's on-screen marks (desktop/overlay.py) and is the
+server's line to the Mac's windows and devices: it connects to /ws/sensors
+and draws the rings and status the server sends (server/sensors.py).
+
 It also owns the global hotkeys ([hotkeys], hotkeys.py):
   ⌃⌥Space  hold to talk, let go to send (a tap just stops Escanor talking)
   ⌃⌥E      explain the selected text, or the file selected in Finder, in the HUD
+  ⌃⌥Esc    stop: Escanor stops acting on your screen and stops talking
 Requests go through one worker thread, in order, so a key-up can't
 overtake its key-down and the menu never freezes on a slow call.
 """
@@ -121,6 +126,14 @@ def run(settings: dict, start_server: bool = True) -> None:
             self.last: dict | None = None
             if start_server and client.status() is None:
                 self.start_server()
+            self.overlay = None
+            try:
+                from .desktop.overlay import Overlay
+                self.overlay = Overlay()
+            except Exception as e:  # noqa: BLE001 -- no pyobjc desktop extra: the rest still works
+                print(f"overlay unavailable: {e}", flush=True)
+            self.sensor_send = None
+            threading.Thread(target=self._sensor_loop, daemon=True).start()
             self._setup_hotkeys()
             rumps.Timer(self.refresh, 1).start()
 
@@ -142,13 +155,57 @@ def run(settings: dict, start_server: bool = True) -> None:
                 rumps.notification("Escanor", "Hotkeys unavailable", str(e))
                 return
             for combo, press, release in ((keys.get("talk"), self.talk_down, self.talk_up),
-                                          (keys.get("explain"), None, self.explain)):
+                                          (keys.get("explain"), None, self.explain),
+                                          (keys.get("stop"), self.stop_everything, None)):
                 if not combo:
                     continue
                 try:
                     self.keys.register(combo, press, release)
                 except (ValueError, RuntimeError) as e:
                     rumps.notification("Escanor", "Hotkey not set", str(e))
+
+        # ---- the server's line to the overlay (and, later, the camera) ----
+        def _sensor_loop(self) -> None:
+            import json
+            import os
+            import time
+            from PyObjCTools import AppHelper
+            from websockets.sync.client import connect
+            ws_url = f"ws://{host}:{port}/ws/sensors"
+            while True:
+                try:
+                    with connect(ws_url, open_timeout=3) as ws:
+                        windows = self.overlay.window_numbers() if self.overlay else []
+                        ws.send(json.dumps({"type": "hello", "pid": os.getpid(), "windows": windows}))
+                        self.sensor_send = lambda message: ws.send(json.dumps(message))
+                        for raw in ws:
+                            AppHelper.callAfter(self._on_sensor, json.loads(raw))
+                except Exception:  # noqa: BLE001 -- server not up yet, or restarted: try again
+                    pass
+                self.sensor_send = None
+                time.sleep(2)
+
+        def _on_sensor(self, message: dict) -> None:
+            if self.overlay is None:
+                return
+            kind = message.get("type")
+            if kind == "point":
+                self.overlay.point(message["frame"], message.get("label", ""), float(message.get("ttl", 10)))
+            elif kind == "status":
+                self.overlay.status(message.get("text", ""))
+            elif kind == "clear":
+                self.overlay.clear()
+
+        def stop_everything(self) -> None:
+            """⌃⌥Esc: stop acting and talking, now."""
+            if self.overlay is not None:
+                self.overlay.clear()
+            if self.sensor_send is not None:
+                try:
+                    self.sensor_send({"type": "stop"})
+                except Exception:  # noqa: BLE001
+                    pass
+            self.jobs.put(lambda: client.post("/api/interrupt"))
 
         def _work(self) -> None:
             while True:

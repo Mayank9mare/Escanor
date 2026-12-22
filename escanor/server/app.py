@@ -132,6 +132,24 @@ def create_server(app: Escanor, store: SessionStore, speech: Any | None, local_a
     web.mount("/static", StaticFiles(directory=STATIC), name="static")
     hub = Hub(store)
     web.state.hub = hub
+    sensors = app.services.get("sensors")
+    if sensors is None:
+        from .sensors import SensorHub
+        sensors = app.services["sensors"] = SensorHub()
+    web.state.sensors = sensors
+
+    async def stop_everything(_message: dict) -> None:
+        """⌃⌥Esc (or, later, an open palm): stop acting, stop talking, end the turn."""
+        stopper = app.services.get("desktop_stop")
+        if stopper is not None:
+            stopper()
+        if local_audio is not None:
+            local_audio.interrupt()
+        latest = store.latest_id()
+        if latest is not None:
+            await hub.cancel(latest)
+        await sensors.send({"type": "clear"})
+    sensors.on("stop", stop_everything)
 
     def schedule(message: dict) -> None:
         asyncio.get_running_loop().create_task(hub.broadcast_local(message))
@@ -397,6 +415,29 @@ def create_server(app: Escanor, store: SessionStore, speech: Any | None, local_a
         return JSONResponse({"ok": True, "model": spec})
 
     # ---- the page's conversation ----
+
+    @web.websocket("/ws/sensors")
+    async def sensor_link(ws: WebSocket) -> None:
+        """The menubar: overlay out, camera and stop events in (sensors.py). Local programs only."""
+        from .sensors import decode
+        if not remote.is_local(ws.headers) or ws.headers.get("origin"):
+            await ws.close(code=1008)   # a web page (or another device) may not draw on your screen
+            return
+        await ws.accept()
+        lock = asyncio.Lock()
+
+        async def send(message: dict) -> None:
+            async with lock:
+                await ws.send_text(json.dumps(message))
+        hello = decode(await ws.receive_text())
+        sensors.join(send, hello)
+        try:
+            while True:
+                await sensors.receive(decode(await ws.receive_text()))
+        except WebSocketDisconnect:
+            pass
+        finally:
+            sensors.leave(send, hello)
 
     @web.websocket("/ws")
     async def conversation(ws: WebSocket) -> None:

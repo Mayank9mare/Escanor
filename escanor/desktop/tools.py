@@ -107,3 +107,44 @@ class ObserveScreenTool(Tool):
             lines += ["", "Elements mentioned:"] + [e.describe() for e in mentioned]
         return ToolResult(ok=True, output="\n".join(lines),
                           data={"observation": observation.id, "image": str(observation.marked)})
+
+
+class PointAtTool(Tool):
+    name = "point_at"
+    description = (
+        "Point at something on the user's screen: a glowing ring and a short note around an element from the latest "
+        "observe_screen look (its number, e.g. 12). For 'show me how to ...': look, point at the ONE next step, tell "
+        "the user what to do, then stop and let them do it; when they say done or next, look again."
+    )
+    input_schema = {
+        "type": "object",
+        "properties": {
+            "element": {"type": "integer", "description": "The element's number from the latest look."},
+            "note": {"type": "string", "description": "A few words shown beside it, e.g. 'Click Appearance'."},
+            "look": {"type": "string", "description": "Which look (e.g. look-3); default the latest."},
+        },
+        "required": ["element"],
+    }
+    side_effect = READ
+
+    def __init__(self, observer: Observer, sensors):
+        self.observer = observer
+        self.sensors = sensors
+
+    def run(self, element: int, note: str = "", look: str = "") -> ToolResult:
+        observation = self.observer.recent.get(look) if look else self.observer.latest
+        if observation is None:
+            return ToolResult(ok=False, output="Nothing to point at yet: call observe_screen first.")
+        target = observation.element(int(element))
+        if target is None:
+            return ToolResult(ok=False, output=f"There's no element {element} in {observation.id}.")
+        with telemetry.span(telemetry.current_trace.get(), "overlay", "point") as detail:
+            detail.update({"element": target.describe(), "note": note[:80], "look": observation.id})
+            shown = self.sensors is not None and self.sensors.send_threadsafe(
+                {"type": "point", "frame": list(target.frame), "label": note or target.label, "ttl": 12})
+            if not shown:
+                detail["status"] = "no overlay"
+        if not shown:
+            return ToolResult(ok=False, output="The on-screen overlay isn't running (start Escanor with `open -a Escanor`); "
+                                               f"describe where {target.describe()} is in words instead.")
+        return ToolResult(ok=True, output=f"Pointing at {target.describe()} on the user's screen.")

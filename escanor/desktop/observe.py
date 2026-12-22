@@ -108,10 +108,15 @@ class Observer:
         return next(reversed(self.recent.values()), None) if self.recent else None
 
 
-def mac_observer(settings: dict, folder: Path) -> Observer:
-    """The real thing, wired to this Mac."""
+def mac_observer(settings: dict, folder: Path, sensors=None) -> Observer:
+    """The real thing, wired to this Mac. `sensors` (server/sensors.py) adds the
+    menubar's pid, so the overlay is left out of screenshots even when this
+    server wasn't started by that menubar."""
     from . import ax, capture, marks, ocr, privacy
     desktop = settings["desktop"]
-    return Observer(folder, privacy.read_state, capture.capture, ax.read_front, ocr.read_text, marks.draw,
+
+    def capture_screen(folder: Path, name: str | None = None):
+        return capture.capture(folder, exclude_pids=capture.own_pids() | (sensors.pids if sensors else set()), name=name)
+    return Observer(folder, privacy.read_state, capture_screen, ax.read_front, ocr.read_text, marks.draw,
                     private_apps=list(desktop.get("private_apps", [])), max_elements=int(desktop.get("max_elements", 150)),
                     keep_days=float(desktop.get("keep_screens_days", 7)), prune=capture.prune)

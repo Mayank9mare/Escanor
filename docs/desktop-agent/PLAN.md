@@ -4,7 +4,7 @@ Escanor sees your screen and acts on it, sees you through the webcam, and holds 
 Inspired by [Dive Makeup](https://github.com/web-casa/divemakeup) (an open-source take on OpenAI's Skydive):
 point at things on screen while talking you through, or do the task itself.
 
-**Status:** Phase 0 ✓ · Phase 1 ✓ (2026-12-22) · next: Phase 2 (pointing) · **Date:** 2026-12-22 · Living docs: [decision.md](decision.md) ·
+**Status:** Phase 0 ✓ · Phase 1 ✓ · Phase 2 ✓ (2026-12-22) · next: Phase 3 (acting) · **Date:** 2026-12-22 · Living docs: [decision.md](decision.md) ·
 [flow.md](flow.md) · [review.md](review.md) · [bugs.md](bugs.md)
 
 ## What you asked for
@@ -109,6 +109,8 @@ Accessibility trees. **Passed 2026-12-22:** Calendar ("Today" [1], "Week" [4]), 
 | 2.3 | `point_at(element, note)` tool; "show me how to …" walks the steps: point, explain, wait for you to click, look again, next | desktop/tools.py, desktop/guide.py |
 
 **Gate:** "show me how to turn on dark mode" walks you through System Settings without clicking anything.
+**Passed 2026-12-22:** observe_screen → point_at [20] "Appearance" (ring drawn in 1 ms) → one step explained, then
+waits; 8.6 s end to end (Gemini 5.6 s). Overlay verified excluded from Escanor's own captures.
 
 ### Phase 3: acting (full auto) with the safety floors
 
