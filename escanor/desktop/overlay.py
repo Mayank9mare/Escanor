@@ -32,12 +32,36 @@ TEXT_SIZES = {"small": 18, "medium": 28, "large": 44, "huge": 72}
 STAGGER, STROKE = 0.25, 0.6     # seconds between items, seconds to draw one
 
 
-def to_global(point, space: str, main_size) -> tuple[float, float]:
-    """A drawing point -> Quartz global. "percent": 0-100 of the main screen (x right, y down)."""
+def to_global(point, space: str, main_size, canvas=None) -> tuple[float, float]:
+    """A drawing point -> Quartz global. "percent": 0-100 of the main screen (x right, y down). "canvas": 0-100
+    inside a SQUARE area (centre at percent of the screen, side = size percent of the screen height), so a picture
+    keeps its proportions on a wide screen (a circle stays round)."""
     x, y = float(point[0]), float(point[1])
     if space == "percent":
         return (x / 100 * main_size[0], y / 100 * main_size[1])
+    if space == "canvas":
+        cx, cy, size = canvas or (50, 50, 50)
+        side = size / 100 * main_size[1]
+        left, top = cx / 100 * main_size[0] - side / 2, cy / 100 * main_size[1] - side / 2
+        return (left + x / 100 * side, top + y / 100 * side)
     return (x, y)
+
+
+def smooth(points: list, steps: int = 10) -> list:
+    """A Catmull-Rom curve through the points: a mouth of 5 points becomes a smile, not a zig-zag."""
+    if len(points) < 3:
+        return list(points)
+    padded = [points[0], *points, points[-1]]
+    out = []
+    for i in range(1, len(padded) - 2):
+        p0, p1, p2, p3 = padded[i - 1], padded[i], padded[i + 1], padded[i + 2]
+        for s in range(steps):
+            t = s / steps
+            t2, t3 = t * t, t * t * t
+            out.append(tuple(0.5 * ((2 * p1[k]) + (-p0[k] + p2[k]) * t + (2 * p0[k] - 5 * p1[k] + 4 * p2[k] - p3[k]) * t2
+                                    + (-p0[k] + 3 * p1[k] - 3 * p2[k] + p3[k]) * t3) for k in (0, 1)))
+    out.append(tuple(points[-1]))
+    return out
 
 
 def oval_points(frame, n: int = 48) -> list[tuple[float, float]]:
@@ -51,27 +75,31 @@ def shapes(items: list[dict], main_size) -> list[dict]:
     out = []
     for item in items:
         space = item.get("space", "percent")
+        canvas = item.get("canvas")
         color = COLORS.get(str(item.get("color", "sun")).lower(), SUN)
         width = max(1.0, min(float(item.get("width", 4)), 20.0))
         kind = item.get("kind")
         if kind == "text":
-            out.append({"kind": "text", "at": to_global(item["at"], space, main_size), "text": str(item["text"])[:200],
+            out.append({"kind": "text", "at": to_global(item["at"], space, main_size, canvas), "text": str(item["text"])[:200],
                         "size": TEXT_SIZES.get(item.get("size", "medium"), 28), "color": color})
             continue
         if kind == "oval":
             x, y, w, h = item["frame"]
-            if space == "percent":
-                (x, y), (w, h) = to_global((x, y), space, main_size), to_global((w, h), space, main_size)
+            if space != "global":
+                (x0, y0), (x1, y1) = to_global((x, y), space, main_size, canvas), to_global((x + w, y + h), space, main_size, canvas)
+                x, y, w, h = x0, y0, x1 - x0, y1 - y0
             points = oval_points((x, y, w, h))
         elif kind in ("path", "arrow"):
-            points = [to_global(p, space, main_size) for p in item["points"]]
+            points = [to_global(p, space, main_size, canvas) for p in item["points"]]
             if item.get("closed") and len(points) > 2:
                 points.append(points[0])
+            if item.get("smooth") and kind == "path":
+                points = smooth(points)
         else:
             continue
         if len(points) >= 2:
             out.append({"kind": kind if kind == "arrow" else "path", "points": points, "color": color, "width": width,
-                        "fill": item.get("fill") and kind == "oval"})
+                        "fill": (item.get("fill") or False) if (kind == "oval" or item.get("closed")) else False})
     return out
 
 
@@ -285,7 +313,7 @@ class Overlay:
                 path.lineToPoint_(point)
             color.setStroke()
             if item.get("fill") and shown >= 1:
-                NSColor.colorWithRed_green_blue_alpha_(*item["color"], 0.25 * alpha).setFill()
+                NSColor.colorWithRed_green_blue_alpha_(*item["color"], (1.0 if item["fill"] == "solid" else 0.25) * alpha).setFill()
                 path.fill()
             path.stroke()
             if item["kind"] == "arrow" and shown >= 1:

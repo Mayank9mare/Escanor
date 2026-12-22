@@ -118,3 +118,22 @@ def test_draw_on_screen_marks_elements_and_writes_text(tmp_path):
     assert result.ok and "Drew 4 shape(s)" in result.output and "not a shape" in result.output
     items = sensors.messages[-1]["items"]
     assert [i["kind"] for i in items] == ["oval", "oval", "path", "path"] and items[1]["fill"] and items[3]["closed"]
+
+
+def test_pictures_on_the_square_canvas_keep_their_shape_and_curves_are_smooth():
+    """The first smiley: % of a wide screen squashed the face into an oval and the mouth was a zig-zag."""
+    from escanor.desktop.overlay import shapes
+    from escanor.desktop.tools import DrawOnScreenTool
+    sensors = Sent()
+    tool = DrawOnScreenTool(None, sensors)
+    assert tool.run(canvas={"at": [50, 50], "size": 50}, shapes=[
+        {"shape": "circle", "at": [50, 50], "size": [90, 90]}, {"shape": "dot", "at": [35, 38], "size": 9},
+        {"shape": "path", "points": [[28, 62], [38, 74], [50, 78], [62, 74], [72, 62]]}]).ok
+    message = sensors.messages[-1]
+    assert message["ttl"] == 20                                        # gone in 20 s unless asked otherwise
+    face, eye, mouth = shapes(message["items"], (1728, 1117))
+    xs, ys = [p[0] for p in face["points"]], [p[1] for p in face["points"]]
+    assert max(xs) - min(xs) == pytest.approx(max(ys) - min(ys))       # round on a 1728x1117 screen
+    assert (max(xs) + min(xs)) / 2 == pytest.approx(864)               # centred
+    assert eye["fill"] == "solid"
+    assert len(mouth["points"]) > 20                                    # a curve, not 4 straight lines

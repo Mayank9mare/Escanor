@@ -165,12 +165,15 @@ class DrawOnScreenTool(Tool):
     name = "draw_on_screen"
     description = (
         "Draw or write on the user's screen (an overlay: it never clicks or changes anything, so never ask permission). "
-        "Use it when they ask you to draw, sketch, write, circle, underline, highlight or annotate something on screen. "
-        "Coordinates are percent of the main screen: x 0-100 left to right, y 0-100 top to bottom. To mark something "
-        "that's on screen, observe_screen first and use its element numbers. Shapes: circle/box (element, or at+size), "
-        "arrow (element to point at, or points from->to), underline (element), line/path (points, closed for a "
-        "polygon), text (text, at or element; size small/medium/large/huge). For a picture ('draw a cat'), compose it "
-        "from paths and circles, about 5-30 shapes. Colors: sun, orange, red, white, black, blue, green, yellow, pink, purple."
+        "Use it when they ask you to draw, sketch, write, circle, underline, highlight or annotate something. "
+        "Marking something on screen: observe_screen first, then use element numbers (circle/box/underline/arrow/text). "
+        "Writing: text with at [x, y] in screen percent (x 0-100 left to right, y 0-100 top to bottom). "
+        "Pictures ('draw a cat'): set canvas, a SQUARE sheet, e.g. {\"at\": [50, 50], \"size\": 50} = centred, half the "
+        "screen height; then every at/points/size is 0-100 inside that square, so circles stay round. Use 5-30 shapes, "
+        "paths of 4-12 points (drawn as smooth curves; closed for outlines), and bright colors -- the screen is often "
+        "dark, so never black. Example smiley: canvas {at [50,50], size 50}; circle at [50,50] size [90,90] yellow; "
+        "dot at [35,38] size 9 yellow (fill); dot at [65,38] size 9 yellow (fill); path [[28,62],[38,74],[50,78],[62,74],[72,62]] "
+        "yellow width 6. Leave seconds out (20 s) unless they ask it to stay."
     )
     input_schema = {
         "type": "object",
@@ -188,7 +191,9 @@ class DrawOnScreenTool(Tool):
                 "width": {"type": "number", "description": "Line width in points (default 4)."},
                 "closed": {"type": "boolean"}, "fill": {"type": "boolean"},
             }, "required": ["shape"]}},
-            "seconds": {"type": "number", "description": "How long it stays (default 30, max 600)."},
+            "seconds": {"type": "number", "description": "How long it stays: default 20; longer only if asked (max 600)."},
+            "canvas": {"type": "object", "description": "For pictures: a square sheet {at: [x, y] screen percent, "
+                                                         "size: percent of screen height}; shapes then use 0-100 inside it."},
             "keep": {"type": "boolean", "description": "Add to the current drawing instead of replacing it."},
             "clear": {"type": "boolean", "description": "Remove all drawings (with no shapes). A new drawing already "
                                                         "replaces the old one, so don't set it when drawing."},
@@ -200,12 +205,21 @@ class DrawOnScreenTool(Tool):
     def __init__(self, observer: Observer | None, sensors):
         self.observer, self.sensors = observer, sensors
 
-    def items(self, shapes: list[dict], look: str = "") -> tuple[list[dict], list[str]]:
+    def items(self, shapes: list[dict], look: str = "", canvas: dict | None = None) -> tuple[list[dict], list[str]]:
         """The model's shapes -> overlay items; problems are reported, not raised."""
         observation = None
         if self.observer is not None:
             observation = self.observer.recent.get(look) if look else self.observer.latest
         out, problems = [], []
+        free = "percent"                        # free coordinates: the screen, or the square canvas
+        extra: dict = {}
+        if isinstance(canvas, dict) and canvas.get("at"):
+            try:
+                cx, cy = float(canvas["at"][0]), float(canvas["at"][1])
+                size = max(5.0, min(float(canvas.get("size", 50)), 100.0))
+                free, extra = "canvas", {"canvas": [cx, cy, size]}
+            except (TypeError, ValueError, IndexError):
+                problems.append("canvas: bad at/size, used screen percent")
         for number, shape in enumerate(shapes[:60], 1):
             if not isinstance(shape, dict):
                 problems.append(f"shape {number}: not a shape")
@@ -213,7 +227,7 @@ class DrawOnScreenTool(Tool):
             kind = str(shape.get("shape", "")).lower().strip()
             kind = SHAPE_SYNONYMS.get(kind, kind)
             if kind == "dot":                    # a small filled circle
-                kind, shape = "circle", {"size": [1.2, 2], "fill": True, **shape}
+                kind, shape = "circle", {"size": [1.2, 2], **shape, "fill": "solid"}
             if kind == "polygon":
                 kind, shape = "path", {**shape, "closed": True}
             common = {k: shape[k] for k in ("color", "width", "fill", "closed") if k in shape}
@@ -234,13 +248,14 @@ class DrawOnScreenTool(Tool):
                     else:
                         (cx, cy), size = shape["at"], shape.get("size") or [10, 10]
                         w, h = (size, size) if isinstance(size, (int, float)) else (size[0], size[-1])
-                        box, space = [cx - w / 2, cy - h / 2, w, h], "percent"
+                        box, space = [cx - w / 2, cy - h / 2, w, h], free
                     if kind == "circle":
-                        out.append({"kind": "oval", "frame": box, "space": space, **common})
+                        out.append({"kind": "oval", "frame": box, "space": space, **common, **(extra if space == free else {})})
                     else:
                         x, y, w, h = box
                         out.append({"kind": "path", "points": [[x, y], [x + w, y], [x + w, y + h], [x, y + h]],
-                                    "closed": True, "space": space, **{k: v for k, v in common.items() if k != "closed"}})
+                                    "closed": True, "space": space, **{k: v for k, v in common.items() if k != "closed"},
+                                    **(extra if space == free else {})})
                 elif kind == "underline" and frame is not None:
                     x, y, w, h = frame
                     out.append({"kind": "path", "points": [[x, y + h + 4], [x + w, y + h + 4]], "space": "global", **common})
@@ -251,10 +266,10 @@ class DrawOnScreenTool(Tool):
                         out.append({"kind": "arrow", "points": [[tip[0] - 140, tip[1] - 90], tip], "space": "global", **common})
                     else:
                         points = shape["points"]
-                        out.append({"kind": "arrow", "points": [list(points[0]), list(points[-1])], "space": "percent", **common})
+                        out.append({"kind": "arrow", "points": [list(points[0]), list(points[-1])], "space": free, **common, **extra})
                 elif kind in ("line", "path"):
                     points = [list(p)[:2] for p in shape["points"]][:400]
-                    out.append({"kind": "path", "points": points, "space": "percent", **common})
+                    out.append({"kind": "path", "points": points, "space": free, "smooth": len(points) >= 3, **common, **extra})
                 elif kind == "text":
                     text = str(shape.get("text", "")).strip()
                     if not text:
@@ -265,17 +280,17 @@ class DrawOnScreenTool(Tool):
                         x, y, w, h = frame
                         at, space = [x + w / 2, y + h + 28], "global"
                     else:
-                        at, space = list(shape.get("at") or [50, 20]), "percent"
+                        at, space = list(shape.get("at") or [50, 20]), free
                     out.append({"kind": "text", "text": text, "at": at, "size": size, "space": space,
-                                **{k: v for k, v in common.items() if k == "color"}})
+                                **{k: v for k, v in common.items() if k == "color"}, **(extra if space == free else {})})
                 else:
                     problems.append(f"shape {number}: don't know how to draw {kind!r} like that")
             except (KeyError, IndexError, TypeError, ValueError):
                 problems.append(f"shape {number} ({kind}): missing or bad points/at/size")
         return out, problems
 
-    def run(self, shapes: list | None = None, seconds: float = 30, keep: bool = False, clear: bool = False,
-            look: str = "") -> ToolResult:
+    def run(self, shapes: list | None = None, seconds: float = 20, keep: bool = False, clear: bool = False,
+            look: str = "", canvas: dict | None = None) -> ToolResult:
         trace = telemetry.current_trace.get()
         if clear and shapes:
             keep = False         # "clear and draw": a new drawing already replaces the old one
@@ -283,12 +298,12 @@ class DrawOnScreenTool(Tool):
             ok = self.sensors is not None and self.sensors.send_threadsafe({"type": "clear"})
             telemetry.record_event(trace, "overlay", "clear drawing")
             return ToolResult(ok=bool(ok), output="Cleared the screen." if ok else "The overlay isn't running.")
-        items, problems = self.items(list(shapes or []), look)
+        items, problems = self.items(list(shapes or []), look, canvas)
         with telemetry.span(trace, "overlay", "draw") as detail:
             detail.update({"shapes": len(items), "problems": problems[:5], "seconds": seconds,
                            "texts": [i["text"][:40] for i in items if i["kind"] == "text"][:5]})
             shown = bool(items) and self.sensors is not None and self.sensors.send_threadsafe(
-                {"type": "draw", "items": items, "ttl": max(2.0, min(float(seconds or 30), 600.0)), "keep": keep})
+                {"type": "draw", "items": items, "ttl": max(2.0, min(float(seconds or 20), 600.0)), "keep": keep})
             if not shown:
                 detail["status"] = "nothing drawn"
         note = ("\nProblems: " + "; ".join(problems)) if problems else ""
@@ -296,7 +311,7 @@ class DrawOnScreenTool(Tool):
             return ToolResult(ok=False, output="Nothing to draw." + note)
         if not shown:
             return ToolResult(ok=False, output="The on-screen overlay isn't running (start Escanor with `open -a Escanor`)." + note)
-        return ToolResult(ok=True, output=f"Drew {len(items)} shape(s) on the user's screen for {int(min(seconds or 30, 600))} s." + note)
+        return ToolResult(ok=True, output=f"Drew {len(items)} shape(s) on the user's screen for {int(min(seconds or 20, 600))} s (⌃⌥Esc or 'clear the screen' removes it)." + note)
 
 
 MODES = ("auto", "approve", "guide")

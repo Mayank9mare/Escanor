@@ -111,3 +111,10 @@
   and the agent retries a rejected tool call once with the reason, in that request only (never saved).
   **Tests:** `test_a_tool_call_the_provider_rejected_is_retried_once_without_saving_the_note`, the synonym part of
   `test_draw_on_screen_marks_elements_and_writes_text`. Re-run: smiley drawn.
+
+### ~~D-B21. The smiley was a squashed oval with a zig-zag mouth, and it stayed 5 minutes~~
+- **Found:** the user's screenshot: percent of a 16:10 screen stretches circles; 3-point mouth drawn as straight
+  lines; black eyes invisible on a dark screen; the model picked `seconds: 300`.
+- **Fix:** pictures go on a square `canvas` (0-100 inside a square area), paths of 3+ points are Catmull-Rom curves,
+  dots are solid, the description has a worked smiley and says bright colors and default 20 s.
+  **Test:** `test_pictures_on_the_square_canvas_keep_their_shape_and_curves_are_smooth`. User: "good now".
