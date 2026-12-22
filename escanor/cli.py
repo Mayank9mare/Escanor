@@ -428,6 +428,8 @@ def main(argv: list[str] | None = None) -> int:
     pair_group = pair_cmd.add_mutually_exclusive_group()
     pair_group.add_argument("--rotate", action="store_true", help="new link; unpairs every device")
     pair_group.add_argument("--off", action="store_true", help="turn phone access off")
+    app_cmd = sub.add_parser("app", help="Escanor.app: the Mac app that holds screen, camera and accessibility permissions")
+    app_cmd.add_argument("action", choices=["install", "permissions", "status", "_grant"])
     trace_cmd = sub.add_parser("trace", help="recent turns, or one turn as a timeline (where the seconds went)")
     trace_cmd.add_argument("id", nargs="?", help="a turn id (any unique prefix)")
     trace_cmd.add_argument("-n", type=int, default=20, help="how many turns to list (default 20)")
@@ -443,6 +445,22 @@ def main(argv: list[str] | None = None) -> int:
 
     config.load_dotenv()
     config.load_dotenv(config.data_dir() / ".env")
+    if args.command == "app":  # no model needed
+        from .macos import app as mac_app, permissions
+        if args.action == "install":
+            print(mac_app.install())
+        elif args.action == "_grant":          # runs inside Escanor.app
+            return permissions.request_and_report()
+        elif args.action == "permissions":
+            report = permissions.report_path()
+            report.unlink(missing_ok=True)
+            print("macOS will ask for each permission, as 'Escanor'. Click Allow (or OK, then switch Escanor on).")
+            mac_app.run_in_app(["app", "_grant"])
+            print(report.read_text() if report.exists() else "No answer recorded; see ~/.escanor/logs/escanor-app.log")
+        else:
+            for name, state in permissions.status().items():
+                print(f"  {name:<14} {state}   (as seen from this terminal, not from Escanor.app)")
+        return 0
     if args.command == "trace":  # reads telemetry only
         from .trace_view import main as show_trace
         return show_trace(args.id, args.n, args.slow)

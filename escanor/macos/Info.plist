@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleIdentifier</key><string>com.escanor.app</string>
+    <key>CFBundleName</key><string>Escanor</string>
+    <key>CFBundleDisplayName</key><string>Escanor</string>
+    <key>CFBundleExecutable</key><string>escanor-app</string>
+    <key>CFBundlePackageType</key><string>APPL</string>
+    <key>CFBundleShortVersionString</key><string>1.0</string>
+    <key>CFBundleVersion</key><string>1</string>
+    <key>LSMinimumSystemVersion</key><string>14.0</string>
+    <key>LSUIElement</key><true/>
+    <key>NSCameraUsageDescription</key><string>Escanor looks through the camera when you ask him to, notices when you arrive or leave, reads your hand gestures, and joins live video chats.</string>
+    <key>NSMicrophoneUsageDescription</key><string>Escanor listens when you talk to him.</string>
+    <key>NSAppleEventsUsageDescription</key><string>Escanor reads and adds your reminders and calendar events, and controls music when you ask.</string>
+</dict>
+</plist>

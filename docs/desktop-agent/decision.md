@@ -36,11 +36,21 @@ run loop on a thread, which is fragile with pyobjc); a separate `escanor eyes` h
 
 ## D3. Accessibility tree first, numbered marks second, raw coordinates last
 
-**Status:** Proposed: confirmed by spikes 0.4–0.5
+**Status:** Accepted (spikes 0.4–0.5, 2026-12-22): the element list is required, not optional
 
 General vision models are poor at pixel coordinates but good at picking a labelled item. The Accessibility tree
 gives exact frames and roles (and lets the safety floors see that a field is a password field); marks drawn on the
 screenshot let the model choose by id. Dive Makeup's design arrives at the same answer (AX/UIA + numbered marks + VLM).
+
+**Spike results:**
+- Grounding, Gemini 3.5 Flash-Lite, 10 plain-English tasks on the Claude app (150 numbered elements): **numbered
+  screenshot only: 3/10** (confuses neighbouring numbers); **numbered screenshot + element list (role + label):
+  10/10**, about 4.4 s a call. So the list is always sent.
+- The Accessibility tree of native apps (Finder, Calendar, Reminders) reads in 37–330 ms. Electron apps expose nothing
+  until asked: setting `AXManualAccessibility` on the Claude app went from 0 to 153 named controls. Chrome, VS Code and
+  ChatGPT had no window on the current desktop, so they still need a test with a window open.
+- **Change from the plan:** when an app exposes no tree, the fallback is Apple Vision's on-device text recognition
+  (`VNRecognizeTextRequest`), giving text boxes as a synthetic element list; the screenshot alone isn't enough.
 
 ---
 
@@ -54,12 +64,15 @@ always-on feature).
 
 ---
 
-## D5. Live video chat: Gemini Live with text out, spoken in Escanor's voice
+## D5. Live video chat: Gemini Live, its transcript spoken in Escanor's voice
 
-**Status:** Proposed: confirmed by spike 0.8
+**Status:** Accepted (spike 0.8, 2026-12-22): changed from "text out"
 
-Gemini Live takes audio + video and can answer as text; Piper + the heavy effect then speaks it, so Escanor keeps
-his voice. Costs some latency versus Gemini's native audio, which remains an option (PLAN 5.4).
+Every Live model on the free key refuses `responseModalities: TEXT` ("not supported by the model"), so the session asks
+for AUDIO with `outputAudioTranscription`, ignores the audio and speaks the transcript with Piper + the heavy effect, so
+Escanor keeps his voice. Measured with a spoken question + one image: first transcript text **1.9 s** after speech end
+(gemini-3.1-flash-live-preview), 2.4 s (gemini-3.8-live, gemini-4-live); all three described the image correctly.
+Gemini's own voice (no Piper step) stays an option (PLAN 5.4).
 
 ---
 
@@ -71,3 +84,47 @@ his voice. Costs some latency versus Gemini's native audio, which remains an opt
 sends images through `models/images.py`). `escanor doctor` checks each role, and `escanor eval --desktop` measures
 each model on the same tasks. Groq's text models can't take images, so they can't be chosen for these roles. Live
 needs a realtime API: Gemini Live first.
+
+---
+
+## D7. Escanor.app holds the macOS permissions
+
+**Status:** Accepted (2026-12-22; the user chose "Escanor's own process")
+
+macOS grants Screen Recording, Accessibility, Camera and Microphone to the *responsible app*. Run from a terminal panel,
+Escanor would borrow the Claude app's permissions (and the Claude app would gain Escanor's). And the camera prompt is only
+shown for an app bundle whose Info.plist explains the camera use. So: `~/Applications/Escanor.app`, a 50 KB native
+launcher (`escanor/macos/launcher.c`) that starts Escanor as its child. Verified in the TCC log: requests are attributed
+`responsible=com.escanor.app`. It is ad-hoc signed and rebuilt only when the launcher or Info.plist change (a new
+signature would make macOS forget the grants); what it runs lives outside the bundle in `~/.escanor/app-launch`. All
+four permissions were granted on 2026-12-22.
+
+**Consequence:** the server must run under the app (the menubar inside Escanor.app starts it), not in a terminal.
+
+---
+
+## D8. In full auto, Escanor's own confirmations are off; the hard floors stay on, each switchable
+
+**Status:** Accepted (2026-12-22; the user asked for full auto to "bypass all permissions")
+
+- `mode = "auto"` never asks: sending, deleting and form submits run without a question.
+- macOS permissions can't be bypassed by any app; they are granted once (D7).
+- The hard floors (passwords, payments, security settings, Terminal) default **on**, and each has its own config switch
+  so the user can turn one off deliberately. Not following instructions written on the screen is not a switch: it's what
+  keeps a web page from steering Escanor in full auto.
+
+---
+
+## Phase 0 results (2026-12-22)
+
+| Spike | Result |
+|---|---|
+| 0.1 pyobjc frameworks | ✓ Quartz, ApplicationServices, ScreenCaptureKit, AVFoundation, Vision (+ libdispatch, CoreMedia) at 12.2.2 |
+| 0.2 permissions | ✓ all four, as "Escanor" (D7) |
+| 0.3 capture, own windows excluded | ✓ 52–136 ms full Retina. Excluding by *application* did not hide the test window; excluding by *window id* did (red 100 % → 0 %). The overlay reports its window ids. |
+| 0.4 Accessibility trees | ✓ native apps; ✓ Electron after `AXManualAccessibility`; Chrome/VS Code still to test with a window open |
+| 0.5 grounding | ✓ 10/10 with screenshot + list (D3) |
+| 0.6 input | ✓ CGEvent typed "Hello from Escanor 123" into TextEdit, read back exactly |
+| 0.7 camera + Vision | **partial**: camera frames ✓ (BGRA 640×480), Vision runs at 20–90 ms a frame, ~42 % CPU at 8 fps (≈10 % at the planned 2 fps); **0 faces and 0 hands detected in 4 runs**, scene static: detection is unverified |
+| 0.8 Gemini Live | ✓ with AUDIO + transcription (D5) |
+
